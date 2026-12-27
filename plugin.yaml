@@ -8,6 +8,9 @@ abi:
   core_abi_version: 6
   plugin_abi_version: 3
   min_lmflow_version: "0.5.1"
+  required_features: []
+  optional_features:
+    - gpu_buffer_v1
 library_target: lmflow_onnx
 kernels:
   - name: OnnxInfer

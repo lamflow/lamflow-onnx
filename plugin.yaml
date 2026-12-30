@@ -1,13 +1,13 @@
 schema_version: 1
 name: lamflow-onnx
-version: 0.9.0
+version: 0.12.0
 license: Apache-2.0
 repository: https://github.com/lamflow/lamflow-onnx
 description: General-purpose out-of-tree ONNX Runtime inference plugin for LamFlow (Plugin ABI v3, multi-I/O OnnxInfer, configurable Execution Providers, LamFlowGpuBuffer zero-copy).
 abi:
   core_abi_version: 6
   plugin_abi_version: 3
-  min_lamflow_version: "0.5.1"
+  min_lamflow_version: "0.12.0"
   required_features: []
   optional_features:
     - gpu_buffer_v1

@@ -46,7 +46,7 @@ flowchart LR
 
 ## Quick Start
 
-### Option 1 — Install prebuilt plugin (recommended, LamFlow v0.8.0+)
+### Option 1 — Install prebuilt plugin (recommended, LamFlow v0.12.0+)
 
 Prebuilt relocatable Plugin ABI v3 bundles (SHA-256 verified) are published on [GitHub Releases](https://github.com/lamflow/lamflow-onnx/releases) for **4 desktop & edge platforms**:
 
@@ -66,7 +66,7 @@ lamflow kernels --json --contracts | grep OnnxDetect
 
 #### 1. Prerequisites
 
-- **LamFlow `v0.5.1+` native SDK** (prebuilt archive from [LamFlow Releases](https://github.com/lamflow/lamflow/releases), or built with `LAMFLOW_BUILD_CLI=ON`, exporting `lamflow::plugin`, `lamflow_add_plugin()`, and `lamflow::cli`).
+- **LamFlow `v0.12.0+` native SDK** (prebuilt archive from [LamFlow Releases](https://github.com/lamflow/lamflow/releases), or built with `LAMFLOW_BUILD_CLI=ON`, exporting `lamflow::plugin`, `lamflow_add_plugin()`, and `lamflow::cli`).
 - **ONNX Runtime C/C++ SDK** (tested with v1.20.1, [GitHub Releases](https://github.com/microsoft/onnxruntime/releases/tag/v1.20.1)).
 - CMake >= 3.18, Ninja (or Make), C++17 compiler.
 - Optional for asset generation / Python prototype / benchmark: Python 3.8+, `numpy`, `pillow`.

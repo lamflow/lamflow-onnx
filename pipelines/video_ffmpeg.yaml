@@ -1,6 +1,6 @@
-# Real-time MP4/RTSP/camera vision pipeline for LMFlow -ffmpeg SDK builds.
+# Real-time MP4/RTSP/camera vision pipeline for LamFlow -ffmpeg SDK builds.
 # Run with:
-#   LMFLOW_KERNEL_PATH=$PWD/build ./sdk/bin/lmflow run pipelines/video_ffmpeg.yaml \
+#   LAMFLOW_KERNEL_PATH=$PWD/build ./sdk/bin/lamflow run pipelines/video_ffmpeg.yaml \
 #     --trace build/video.trace.json --diag-dot build/video.diag.dot -- \
 #     video_path=/path/to/input.mp4 model_path=assets/ssd_mobilenet_v1_12.onnx \
 #     output_dir=build/video_out

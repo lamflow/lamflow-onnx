@@ -1,5 +1,5 @@
-#ifndef LMFLOW_ONNX_JSON_SINK_HPP_
-#define LMFLOW_ONNX_JSON_SINK_HPP_
+#ifndef LAMFLOW_ONNX_JSON_SINK_HPP_
+#define LAMFLOW_ONNX_JSON_SINK_HPP_
 
 #include <cstdint>
 #include <filesystem>
@@ -8,24 +8,24 @@
 #include <sstream>
 #include <string>
 
-#include <lmflow/flow.hpp>
+#include <lamflow/flow.hpp>
 
-namespace lmflow_onnx {
+namespace lamflow_onnx {
 
-class OnnxJsonSink : public lmflow::Kernel {
+class OnnxJsonSink : public lamflow::Kernel {
  public:
-  static void GetContract(lmflow::Contract& c) {
-    // Reads packet metadata only; accepts both Buffer and lmflow.gpu.Buffer.
+  static void GetContract(lamflow::Contract& c) {
+    // Reads packet metadata only; accepts both Buffer and lamflow.gpu.Buffer.
     c.InputSetAny(0);
   }
 
-  lmflow::Status Initialize(lmflow::Context& cc) override {
+  lamflow::Status Initialize(lamflow::Context& cc) override {
     branch_ = cc.OptionStr("branch", "default");
     output_path_ = cc.OptionStr("output_path", "");
-    return lmflow::Status::Ok();
+    return lamflow::Status::Ok();
   }
 
-  lmflow::Status BeginRun(lmflow::Context& cc) override {
+  lamflow::Status BeginRun(lamflow::Context& cc) override {
     frames_ = 0;
     detections_ = 0;
     total_infer_ms_ = 0.0;
@@ -43,11 +43,11 @@ class OnnxJsonSink : public lmflow::Kernel {
         return cc.Fail(("OnnxJsonSink: cannot open output_path: " + output_path_).c_str());
       }
     }
-    return lmflow::Status::Ok();
+    return lamflow::Status::Ok();
   }
 
-  lmflow::Status Process(lmflow::Context& cc) override {
-    const lmflow::Packet pkt = cc.Input(0);
+  lamflow::Status Process(lamflow::Context& cc) override {
+    const lamflow::Packet pkt = cc.Input(0);
     double confidence = 0.0;
     std::string category = "none";
     std::string input_source;
@@ -84,10 +84,10 @@ class OnnxJsonSink : public lmflow::Kernel {
       }
       ofs_ << "}\n";
     }
-    return lmflow::Status::Ok();
+    return lamflow::Status::Ok();
   }
 
-  lmflow::Status EndRun(lmflow::Context& cc) override {
+  lamflow::Status EndRun(lamflow::Context& cc) override {
     if (ofs_.is_open()) {
       ofs_.flush();
       ofs_.close();
@@ -99,7 +99,7 @@ class OnnxJsonSink : public lmflow::Kernel {
        << ", detections=" << detections_
        << ", avg_infer_ms=" << avg_ms;
     cc.LogInfo(os.str().c_str());
-    return lmflow::Status::Ok();
+    return lamflow::Status::Ok();
   }
 
  private:
@@ -111,6 +111,6 @@ class OnnxJsonSink : public lmflow::Kernel {
   double total_infer_ms_ = 0.0;
 };
 
-}  // namespace lmflow_onnx
+}  // namespace lamflow_onnx
 
-#endif  // LMFLOW_ONNX_JSON_SINK_HPP_
+#endif  // LAMFLOW_ONNX_JSON_SINK_HPP_

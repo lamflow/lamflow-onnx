@@ -1,5 +1,5 @@
-#ifndef LMFLOW_ONNX_DETECT_HPP_
-#define LMFLOW_ONNX_DETECT_HPP_
+#ifndef LAMFLOW_ONNX_DETECT_HPP_
+#define LAMFLOW_ONNX_DETECT_HPP_
 
 #include <onnxruntime_c_api.h>
 
@@ -17,22 +17,22 @@
 #include <utility>
 #include <vector>
 
-#include <lmflow/flow.hpp>
-#include <lmflow/mat.hpp>
+#include <lamflow/flow.hpp>
+#include <lamflow/mat.hpp>
 #if defined(__has_include)
-#if __has_include(<lmflow/gpu_buffer.hpp>)
-#include <lmflow/gpu_buffer.hpp>
-#define LMFLOW_ONNX_HAS_GPU_BUFFER 1
+#if __has_include(<lamflow/gpu_buffer.hpp>)
+#include <lamflow/gpu_buffer.hpp>
+#define LAMFLOW_ONNX_HAS_GPU_BUFFER 1
 #endif
 #endif
-#ifndef LMFLOW_ONNX_HAS_GPU_BUFFER
-#define LMFLOW_ONNX_HAS_GPU_BUFFER 0
+#ifndef LAMFLOW_ONNX_HAS_GPU_BUFFER
+#define LAMFLOW_ONNX_HAS_GPU_BUFFER 0
 #endif
 
 #include "coco_labels.hpp"
 #include "ort_common.hpp"
 
-namespace lmflow_onnx {
+namespace lamflow_onnx {
 
 struct Detection {
   float x1 = 0.0f;  // normalized [0, 1]
@@ -116,34 +116,34 @@ inline std::string SerializeDetectionsJson(const std::vector<Detection>& dets) {
 
 }  // namespace detail
 
-class OnnxDetect : public lmflow::Kernel {
+class OnnxDetect : public lamflow::Kernel {
  public:
   enum class OutputFormat { kAuto, kSsdMobilenet, kYoloV8, kYoloV5, kGridScores };
 
-  static void GetContract(lmflow::Contract& c) {
-#if LMFLOW_ONNX_HAS_GPU_BUFFER
-    // Accepts both built-in CPU Buffer and cross-plugin lmflow.gpu.Buffer;
+  static void GetContract(lamflow::Contract& c) {
+#if LAMFLOW_ONNX_HAS_GPU_BUFFER
+    // Accepts both built-in CPU Buffer and cross-plugin lamflow.gpu.Buffer;
     // forwards the incoming packet with detection metadata attached.
     c.InputSetAny(0);
     c.OutputSetAny(0);
-    lmflow::gpu::RegisterType();
+    lamflow::gpu::RegisterType();
 #else
-    c.InputSetBuiltin(0, LMFLOW_TYPE_BUFFER);
-    c.OutputSetBuiltin(0, LMFLOW_TYPE_BUFFER);
+    c.InputSetBuiltin(0, LAMFLOW_TYPE_BUFFER);
+    c.OutputSetBuiltin(0, LAMFLOW_TYPE_BUFFER);
 #endif
   }
 
   ~OnnxDetect() override { ReleaseSession(); }
 
-  lmflow::Status Initialize(lmflow::Context& cc) override {
-#if LMFLOW_ONNX_HAS_GPU_BUFFER
-    lmflow::gpu::RegisterType();
+  lamflow::Status Initialize(lamflow::Context& cc) override {
+#if LAMFLOW_ONNX_HAS_GPU_BUFFER
+    lamflow::gpu::RegisterType();
 #endif
     api_ = detail::GetOrtApi();
     if (!api_) return cc.Fail("OnnxDetect: failed to initialize ONNX Runtime C API");
 
     const char* model_path = nullptr;
-    if (cc.RequireOption("model_path", &model_path) != LMFLOW_OK || !model_path ||
+    if (cc.RequireOption("model_path", &model_path) != LAMFLOW_OK || !model_path ||
         !*model_path) {
       return cc.Fail("OnnxDetect: required option 'model_path' is missing");
     }
@@ -265,20 +265,20 @@ class OnnxDetect : public lmflow::Kernel {
         std::to_string(model_width_) + "x" + std::to_string(model_height_) + ")" +
         " outputs=" + std::to_string(output_names_.size());
     cc.LogInfo(init_msg.c_str());
-    return lmflow::Status::Ok();
+    return lamflow::Status::Ok();
   }
 
-  lmflow::Status BeginRun(lmflow::Context& /*cc*/) override {
+  lamflow::Status BeginRun(lamflow::Context& /*cc*/) override {
     frames_inferred_.store(0, std::memory_order_relaxed);
     detections_total_.store(0, std::memory_order_relaxed);
     total_infer_us_.store(0, std::memory_order_relaxed);
-    return lmflow::Status::Ok();
+    return lamflow::Status::Ok();
   }
 
-  lmflow::Status Process(lmflow::Context& cc) override {
+  lamflow::Status Process(lamflow::Context& cc) override {
     if (!session_) return cc.Fail("OnnxDetect: session is not initialized");
 
-    lmflow::Packet packet = cc.TakeInput(0);
+    lamflow::Packet packet = cc.TakeInput(0);
 
     // Per-invocation tensor storage makes Process() safe for max_in_flight > 1.
     std::vector<uint8_t> u8_tensor;
@@ -290,12 +290,12 @@ class OnnxDetect : public lmflow::Kernel {
     int dst_h = model_height_;
     const char* input_source = "cpu_buffer";
 
-#if LMFLOW_ONNX_HAS_GPU_BUFFER
+#if LAMFLOW_ONNX_HAS_GPU_BUFFER
     // Kept alive across OrtApi::Run when input_value wraps mapped GPU memory.
-    std::unique_ptr<lmflow::gpu::HostMapGuard> gpu_map;
-    if (const LMFlowGpuBuffer* gpu = lmflow::gpu::TryGet(packet)) {
+    std::unique_ptr<lamflow::gpu::HostMapGuard> gpu_map;
+    if (const LamFlowGpuBuffer* gpu = lamflow::gpu::TryGet(packet)) {
       try {
-        gpu_map = std::make_unique<lmflow::gpu::HostMapGuard>(*gpu);
+        gpu_map = std::make_unique<lamflow::gpu::HostMapGuard>(*gpu);
       } catch (const std::exception& e) {
         return cc.Fail(
             (std::string("OnnxDetect: GpuBuffer sync/host_map failed: ") +
@@ -307,11 +307,11 @@ class OnnxDetect : public lmflow::Kernel {
       }
 
       const bool is_preprocessed_tensor =
-          (gpu->format == LMFLOW_GPU_FORMAT_TENSOR) ||
+          (gpu->format == LAMFLOW_GPU_FORMAT_TENSOR) ||
           (gpu->ndim == 4 && gpu->tensor_shape[0] == 1);
       if (is_preprocessed_tensor) {
-        const bool is_u8 = (gpu->dtype == LMFLOW_DTYPE_U8);
-        const bool is_f32 = (gpu->dtype == LMFLOW_DTYPE_F32);
+        const bool is_u8 = (gpu->dtype == LAMFLOW_DTYPE_U8);
+        const bool is_f32 = (gpu->dtype == LAMFLOW_DTYPE_F32);
         if ((input_is_uint8_ && !is_u8) || (!input_is_uint8_ && !is_f32)) {
           return cc.Fail(
               "OnnxDetect: GpuBuffer tensor dtype does not match ONNX model "
@@ -403,10 +403,10 @@ class OnnxDetect : public lmflow::Kernel {
         input_source = "gpu_tensor_zero_copy";
         cc.CounterAdd("onnx.gpu_tensor_zero_copy", 1);
       } else {
-        const bool is_rgb8 = (gpu->format == LMFLOW_GPU_FORMAT_RGB8);
-        const bool is_rgba8 = (gpu->format == LMFLOW_GPU_FORMAT_RGBA8);
-        const bool is_bgr8 = (gpu->format == LMFLOW_GPU_FORMAT_BGR8);
-        const bool is_bgra8 = (gpu->format == LMFLOW_GPU_FORMAT_BGRA8);
+        const bool is_rgb8 = (gpu->format == LAMFLOW_GPU_FORMAT_RGB8);
+        const bool is_rgba8 = (gpu->format == LAMFLOW_GPU_FORMAT_RGBA8);
+        const bool is_bgr8 = (gpu->format == LAMFLOW_GPU_FORMAT_BGR8);
+        const bool is_bgra8 = (gpu->format == LAMFLOW_GPU_FORMAT_BGRA8);
         if (!is_rgb8 && !is_rgba8 && !is_bgr8 && !is_bgra8) {
           return cc.Fail(
               "OnnxDetect: unsupported GpuBuffer image format (expected TENSOR, "
@@ -426,11 +426,11 @@ class OnnxDetect : public lmflow::Kernel {
             static_cast<size_t>(row_stride) * static_cast<size_t>(src_h)) {
           return cc.Fail("OnnxDetect: mapped GpuBuffer image truncated");
         }
-        LMFlowBuffer view{};
+        LamFlowBuffer view{};
         view.data = const_cast<void*>(gpu_map->data());
         view.ndim = 3;
-        view.dtype = LMFLOW_DTYPE_U8;
-        view.device = LMFLOW_DEVICE_CPU;
+        view.dtype = LAMFLOW_DTYPE_U8;
+        view.device = LAMFLOW_DEVICE_CPU;
         view.shape[0] = src_h;
         view.shape[1] = src_w;
         view.shape[2] = 3;
@@ -487,20 +487,20 @@ class OnnxDetect : public lmflow::Kernel {
         cc.CounterAdd("onnx.gpu_image_mapped", 1);
       }
     } else
-#endif  // LMFLOW_ONNX_HAS_GPU_BUFFER
+#endif  // LAMFLOW_ONNX_HAS_GPU_BUFFER
     {
-      LMFlowBuffer buf{};
+      LamFlowBuffer buf{};
       if (!packet.AsBuffer(&buf)) {
         return cc.Fail("OnnxDetect: input 0 must be a BUFFER (Mat) or GpuBuffer packet");
       }
-      if (buf.device != LMFLOW_DEVICE_CPU) {
+      if (buf.device != LAMFLOW_DEVICE_CPU) {
         return cc.Fail("OnnxDetect: CPU Mat buffer required");
       }
       if (buf.ndim != 3 || buf.shape[0] < 4 || buf.shape[1] < 4 ||
           (buf.shape[2] != 3 && buf.shape[2] != 4)) {
         return cc.Fail("OnnxDetect: expected 3D HxWx3 or HxWx4 image Mat with H>=4, W>=4");
       }
-      if (buf.dtype != LMFLOW_DTYPE_U8 && buf.dtype != LMFLOW_DTYPE_F32) {
+      if (buf.dtype != LAMFLOW_DTYPE_U8 && buf.dtype != LAMFLOW_DTYPE_F32) {
         return cc.Fail("OnnxDetect: expected U8 or F32 image Mat");
       }
       if (!buf.data) {
@@ -597,13 +597,13 @@ class OnnxDetect : public lmflow::Kernel {
     const std::string det_json = detail::SerializeDetectionsJson(detections);
 
     // Attach metadata to the forwarded zero-copy Mat packet.
-    if (packet.SetMetadata("confidence", top_conf) != LMFLOW_OK ||
-        packet.SetMetadata("category", top_category.c_str()) != LMFLOW_OK ||
-        packet.SetMetadata("num_detections", static_cast<int64_t>(detections.size())) != LMFLOW_OK ||
-        packet.SetMetadata("inference_ms", infer_ms) != LMFLOW_OK ||
-        packet.SetMetadata("execution_provider", active_provider_.c_str()) != LMFLOW_OK ||
-        packet.SetMetadata("detections_json", det_json.c_str()) != LMFLOW_OK ||
-        packet.SetMetadata("input_source", input_source) != LMFLOW_OK) {
+    if (packet.SetMetadata("confidence", top_conf) != LAMFLOW_OK ||
+        packet.SetMetadata("category", top_category.c_str()) != LAMFLOW_OK ||
+        packet.SetMetadata("num_detections", static_cast<int64_t>(detections.size())) != LAMFLOW_OK ||
+        packet.SetMetadata("inference_ms", infer_ms) != LAMFLOW_OK ||
+        packet.SetMetadata("execution_provider", active_provider_.c_str()) != LAMFLOW_OK ||
+        packet.SetMetadata("detections_json", det_json.c_str()) != LAMFLOW_OK ||
+        packet.SetMetadata("input_source", input_source) != LAMFLOW_OK) {
       return cc.Fail("OnnxDetect: failed to attach detection metadata");
     }
 
@@ -616,10 +616,10 @@ class OnnxDetect : public lmflow::Kernel {
     }
 
     cc.Emit(0, std::move(packet).At(cc.InputTimestamp()));
-    return lmflow::Status::Ok();
+    return lamflow::Status::Ok();
   }
 
-  lmflow::Status EndRun(lmflow::Context& cc) override {
+  lamflow::Status EndRun(lamflow::Context& cc) override {
     const int64_t frames = frames_inferred_.load(std::memory_order_relaxed);
     const int64_t dets = detections_total_.load(std::memory_order_relaxed);
     const int64_t total_us = total_infer_us_.load(std::memory_order_relaxed);
@@ -631,12 +631,12 @@ class OnnxDetect : public lmflow::Kernel {
        << ", provider=" << active_provider_
        << ", avg_infer_ms=" << avg_ms;
     cc.LogInfo(os.str().c_str());
-    return lmflow::Status::Ok();
+    return lamflow::Status::Ok();
   }
 
-  lmflow::Status Shutdown(lmflow::Context& /*cc*/) override {
+  lamflow::Status Shutdown(lamflow::Context& /*cc*/) override {
     ReleaseSession();
-    return lmflow::Status::Ok();
+    return lamflow::Status::Ok();
   }
 
  private:
@@ -770,7 +770,7 @@ class OnnxDetect : public lmflow::Kernel {
     return true;
   }
 
-  static bool IsAllZeroFrame(const LMFlowBuffer& buf, int h, int w) {
+  static bool IsAllZeroFrame(const LamFlowBuffer& buf, int h, int w) {
     const auto* base = static_cast<const uint8_t*>(buf.data);
     const int64_t row_stride = buf.strides[0];
     const int64_t col_stride = buf.strides[1];
@@ -781,7 +781,7 @@ class OnnxDetect : public lmflow::Kernel {
       for (int x = 0; x < w; x += step_x) {
         const uint8_t* px = base + y * row_stride + x * col_stride;
         for (int c = 0; c < 3; ++c) {
-          if (buf.dtype == LMFLOW_DTYPE_U8) {
+          if (buf.dtype == LAMFLOW_DTYPE_U8) {
             if (px[c * ch_stride] != 0) return false;
           } else {
             float v = 0.0f;
@@ -794,22 +794,22 @@ class OnnxDetect : public lmflow::Kernel {
     return true;
   }
 
-  static uint8_t SampleU8(const LMFlowBuffer& buf, int y, int x, int c) {
+  static uint8_t SampleU8(const LamFlowBuffer& buf, int y, int x, int c) {
     const auto* ptr =
         static_cast<const uint8_t*>(buf.data) + y * buf.strides[0] + x * buf.strides[1] + c * buf.strides[2];
-    if (buf.dtype == LMFLOW_DTYPE_U8) return *ptr;
+    if (buf.dtype == LAMFLOW_DTYPE_U8) return *ptr;
     float v = 0.0f;
     std::memcpy(&v, ptr, sizeof(float));
     const float scaled = v <= 1.0f ? v * 255.0f : v;
     return static_cast<uint8_t>(std::max(0.0f, std::min(255.0f, scaled)));
   }
 
-  float SampleF32Norm(const LMFlowBuffer& buf, int y, int x, int c) const {
+  float SampleF32Norm(const LamFlowBuffer& buf, int y, int x, int c) const {
     const int sc = swap_rb_ ? (2 - c) : c;
     const auto* ptr =
         static_cast<const uint8_t*>(buf.data) + y * buf.strides[0] + x * buf.strides[1] + sc * buf.strides[2];
     float v = 0.0f;
-    if (buf.dtype == LMFLOW_DTYPE_U8) {
+    if (buf.dtype == LAMFLOW_DTYPE_U8) {
       v = static_cast<float>(*ptr) * scale_;
     } else {
       std::memcpy(&v, ptr, sizeof(float));
@@ -818,13 +818,13 @@ class OnnxDetect : public lmflow::Kernel {
     return (v - mean_[c]) / std_[c];
   }
 
-  void PrepareU8Nhwc(const LMFlowBuffer& buf, int sh, int sw, int dh, int dw,
+  void PrepareU8Nhwc(const LamFlowBuffer& buf, int sh, int sw, int dh, int dw,
                      std::vector<uint8_t>* out) const {
     out->resize(static_cast<size_t>(dh) * static_cast<size_t>(dw) * 3);
     uint8_t* dst = out->data();
     const bool same_size = (sh == dh && sw == dw);
     const bool contiguous_u8 =
-        !swap_rb_ && same_size && buf.dtype == LMFLOW_DTYPE_U8 && buf.strides[2] == 1 &&
+        !swap_rb_ && same_size && buf.dtype == LAMFLOW_DTYPE_U8 && buf.strides[2] == 1 &&
         buf.strides[1] == 3 && buf.strides[0] == static_cast<int64_t>(sw) * 3;
     if (contiguous_u8) {
       std::memcpy(dst, buf.data, out->size());
@@ -844,7 +844,7 @@ class OnnxDetect : public lmflow::Kernel {
     }
   }
 
-  void PrepareU8Nchw(const LMFlowBuffer& buf, int sh, int sw, int dh, int dw,
+  void PrepareU8Nchw(const LamFlowBuffer& buf, int sh, int sw, int dh, int dw,
                      std::vector<uint8_t>* out) const {
     const size_t plane = static_cast<size_t>(dh) * static_cast<size_t>(dw);
     out->resize(plane * 3);
@@ -864,7 +864,7 @@ class OnnxDetect : public lmflow::Kernel {
     }
   }
 
-  void PrepareF32Nchw(const LMFlowBuffer& buf, int sh, int sw, int dh, int dw,
+  void PrepareF32Nchw(const LamFlowBuffer& buf, int sh, int sw, int dh, int dw,
                       std::vector<float>* out) const {
     const size_t plane = static_cast<size_t>(dh) * static_cast<size_t>(dw);
     out->resize(plane * 3);
@@ -882,7 +882,7 @@ class OnnxDetect : public lmflow::Kernel {
     }
   }
 
-  void PrepareF32Nhwc(const LMFlowBuffer& buf, int sh, int sw, int dh, int dw,
+  void PrepareF32Nhwc(const LamFlowBuffer& buf, int sh, int sw, int dh, int dw,
                       std::vector<float>* out) const {
     out->resize(static_cast<size_t>(dh) * static_cast<size_t>(dw) * 3);
     float* dst = out->data();
@@ -1202,6 +1202,6 @@ class OnnxDetect : public lmflow::Kernel {
   std::atomic<int64_t> total_infer_us_{0};
 };
 
-}  // namespace lmflow_onnx
+}  // namespace lamflow_onnx
 
-#endif  // LMFLOW_ONNX_DETECT_HPP_
+#endif  // LAMFLOW_ONNX_DETECT_HPP_

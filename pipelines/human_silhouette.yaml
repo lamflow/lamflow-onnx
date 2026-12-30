@@ -2,14 +2,14 @@
 #
 # Composes two independent Plugin ABI v3 libraries + built-in CV IO:
 #   - Built-in CV:     ImageRead, ImageWrite, SinkKernel
-#   - lmflow-onnx:     OnnxSegment (ONNX Runtime inference: U2Net, MODNet, ISNet, BiRefNet, ...)
-#   - lmflow-image:    GuidedFilter (3x3 RGB covariance edge refinement),
+#   - lamflow-onnx:     OnnxSegment (ONNX Runtime inference: U2Net, MODNet, ISNet, BiRefNet, ...)
+#   - lamflow-image:    GuidedFilter (3x3 RGB covariance edge refinement),
 #                      GaussianBlur (separable alpha feathering),
 #                      AlphaCompose (solid RGBA silhouette output)
 #
-# Run natively via lmflow CLI:
-#   LMFLOW_KERNEL_PATH=/path/to/build-lmflow-onnx:/path/to/build-lmflow-image \
-#     lmflow run pipelines/human_silhouette.yaml -- \
+# Run natively via lamflow CLI:
+#   LAMFLOW_KERNEL_PATH=/path/to/build-lamflow-onnx:/path/to/build-lamflow-image \
+#     lamflow run pipelines/human_silhouette.yaml -- \
 #       input_path=portrait.jpg \
 #       output_path=silhouette.png \
 #       model_path=u2net_human_seg.onnx \

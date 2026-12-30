@@ -1,26 +1,26 @@
 schema_version: 1
-name: lmflow-onnx
+name: lamflow-onnx
 version: 0.9.0
 license: Apache-2.0
-repository: https://github.com/lmflow-ai/lmflow-onnx
-description: General-purpose out-of-tree ONNX Runtime inference plugin for LMFlow (Plugin ABI v3, multi-I/O OnnxInfer, configurable Execution Providers, LMFlowGpuBuffer zero-copy).
+repository: https://github.com/lamflow/lamflow-onnx
+description: General-purpose out-of-tree ONNX Runtime inference plugin for LamFlow (Plugin ABI v3, multi-I/O OnnxInfer, configurable Execution Providers, LamFlowGpuBuffer zero-copy).
 abi:
   core_abi_version: 6
   plugin_abi_version: 3
-  min_lmflow_version: "0.5.1"
+  min_lamflow_version: "0.5.1"
   required_features: []
   optional_features:
     - gpu_buffer_v1
-library_target: lmflow_onnx
+library_target: lamflow_onnx
 kernels:
   - name: OnnxInfer
-    summary: Model-agnostic, multi-input / multi-output ONNX Runtime pure-tensor inference kernel supporting all 9 LMFlow dtypes plus BOOL, dynamic batch/rank (1..8 dims), zero-copy contiguous CPU/GpuBuffer wrapping, auto_batch, flexible tensor name binding, and configurable Execution Providers (cpu, auto, cuda, tensorrt, coreml, dml, rocm, openvino, dnnl, xnnpack).
+    summary: Model-agnostic, multi-input / multi-output ONNX Runtime pure-tensor inference kernel supporting all 9 LamFlow dtypes plus BOOL, dynamic batch/rank (1..8 dims), zero-copy contiguous CPU/GpuBuffer wrapping, auto_batch, flexible tensor name binding, and configurable Execution Providers (cpu, auto, cuda, tensorrt, coreml, dml, rocm, openvino, dnnl, xnnpack).
     inputs:
       - { index: 0, name: input_0, type: any, optional: false }
     outputs:
       - { index: 0, name: output_0, type: Buffer, optional: false }
   - name: OnnxDetect
-    summary: Runs ONNX Runtime object detection (SSD-MobileNet, YOLOv8/v11, YOLOv5/YOLOX, grid scores) on CPU Buffer (RGB/RGBA uint8/f32 Mat) or cross-plugin LMFlowGpuBuffer, with configurable Execution Providers and normalization, attaching zero-copy detection metadata.
+    summary: Runs ONNX Runtime object detection (SSD-MobileNet, YOLOv8/v11, YOLOv5/YOLOX, grid scores) on CPU Buffer (RGB/RGBA uint8/f32 Mat) or cross-plugin LamFlowGpuBuffer, with configurable Execution Providers and normalization, attaching zero-copy detection metadata.
     inputs:
       - { index: 0, name: image, type: any, optional: false }
     outputs:
@@ -32,7 +32,7 @@ kernels:
     outputs:
       - { index: 0, name: annotated, type: Buffer, optional: false }
   - name: OnnxJsonSink
-    summary: Writes per-frame JSONL records (timestamp, branch, confidence, num_detections, top_class) to disk and emits lmflow counters.
+    summary: Writes per-frame JSONL records (timestamp, branch, confidence, num_detections, top_class) to disk and emits lamflow counters.
     inputs:
       - { index: 0, name: input, type: any, optional: false }
     outputs: []

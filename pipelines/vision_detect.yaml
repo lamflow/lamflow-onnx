@@ -1,7 +1,7 @@
-# Flagship LMFlow + ONNX Runtime real-time vision pipeline.
+# Flagship LamFlow + ONNX Runtime real-time vision pipeline.
 # Runs IDENTICALLY in:
 #   1. Python prototype: python3 python/run_prototype.py  (high_sink_kernel=PyAlertSink, high_sink_executor=host)
-#   2. Native CLI:       LMFLOW_KERNEL_PATH=build lmflow run pipelines/vision_detect.yaml --trace ... --diag-dot ... -- ...
+#   2. Native CLI:       LAMFLOW_KERNEL_PATH=build lamflow run pipelines/vision_detect.yaml --trace ... --diag-dot ... -- ...
 #                        (high_sink_kernel=OnnxJsonSink, high_sink_executor=post, zero Python dependency)
 
 stats: full

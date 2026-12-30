@@ -1,5 +1,5 @@
-#ifndef LMFLOW_ONNX_INFER_HPP_
-#define LMFLOW_ONNX_INFER_HPP_
+#ifndef LAMFLOW_ONNX_INFER_HPP_
+#define LAMFLOW_ONNX_INFER_HPP_
 
 #include <onnxruntime_c_api.h>
 
@@ -18,38 +18,38 @@
 #include <utility>
 #include <vector>
 
-#include <lmflow/flow.hpp>
+#include <lamflow/flow.hpp>
 #if defined(__has_include)
-#if __has_include(<lmflow/gpu_buffer.hpp>)
-#include <lmflow/gpu_buffer.hpp>
-#define LMFLOW_ONNX_INFER_HAS_GPU_BUFFER 1
+#if __has_include(<lamflow/gpu_buffer.hpp>)
+#include <lamflow/gpu_buffer.hpp>
+#define LAMFLOW_ONNX_INFER_HAS_GPU_BUFFER 1
 #endif
 #endif
 
 #include "ort_common.hpp"
 
-namespace lmflow_onnx {
+namespace lamflow_onnx {
 
 // General-purpose, model-agnostic, multi-input / multi-output ONNX Runtime
 // pure-tensor inference kernel.
 //
 // Capabilities:
 // - Arbitrary number of connected input ports (>= 1) and output ports (>= 1).
-// - All 9 LMFlow tensor dtypes (U8, I8, U16, I16, I32, I64, F16, F32, F64)
-//   plus ONNX BOOL <-> LMFLOW_DTYPE_U8.
-// - Arbitrary tensor rank 1..LMFLOW_MAX_DIMS (8), dynamic batch/spatial dims,
+// - All 9 LamFlow tensor dtypes (U8, I8, U16, I16, I32, I64, F16, F32, F64)
+//   plus ONNX BOOL <-> LAMFLOW_DTYPE_U8.
+// - Arbitrary tensor rank 1..LAMFLOW_MAX_DIMS (8), dynamic batch/spatial dims,
 //   and 0D ONNX scalar outputs (wrapped as 1D [1] with metadata onnx_scalar=true).
-// - Zero-copy input wrapping when incoming CPU Buffer (or mapped LMFlowGpuBuffer)
+// - Zero-copy input wrapping when incoming CPU Buffer (or mapped LamFlowGpuBuffer)
 //   is contiguous and matches the model dtype; automatic strided fallback otherwise.
 // - Optional auto_batch=true to prepend batch dim [1, ...] when incoming rank is
 //   model_rank - 1 (e.g. wiring directly after ImageToTensor [C, H, W]).
 // - Flexible port <-> ONNX tensor name binding via input_names/output_names,
-//   input_map/output_map, exact LMFlow port name match, or positional order.
+//   input_map/output_map, exact LamFlow port name match, or positional order.
 // - Full Execution Provider selection via provider ("cpu", "auto", "cuda",
 //   "tensorrt", "coreml", "dml", "rocm", "openvino", "dnnl", "xnnpack", or
 //   comma-separated fallback lists like "cuda,cpu"), device_id, provider_options.
 // - Thread-safe Process() for concurrent max_in_flight > 1 workers.
-class OnnxInfer final : public lmflow::Kernel {
+class OnnxInfer final : public lamflow::Kernel {
  public:
   struct TensorSpec {
     std::string name;
@@ -57,27 +57,27 @@ class OnnxInfer final : public lmflow::Kernel {
     std::vector<int64_t> dims;  // negative / 0 dims indicate dynamic axes
   };
 
-  static void GetContract(lmflow::Contract& c) {
+  static void GetContract(lamflow::Contract& c) {
     const size_t n_in = c.NumInputs();
     const size_t n_out = c.NumOutputs();
     if (n_in == 0 || n_out == 0) {
       throw std::invalid_argument(
           "OnnxInfer requires at least 1 input port and 1 output port");
     }
-#if defined(LMFLOW_ONNX_INFER_HAS_GPU_BUFFER)
-    lmflow::gpu::RegisterType();
+#if defined(LAMFLOW_ONNX_INFER_HAS_GPU_BUFFER)
+    lamflow::gpu::RegisterType();
     for (size_t i = 0; i < n_in; ++i) c.InputSetAny(i);
 #else
-    for (size_t i = 0; i < n_in; ++i) c.InputSetBuiltin(i, LMFLOW_TYPE_BUFFER);
+    for (size_t i = 0; i < n_in; ++i) c.InputSetBuiltin(i, LAMFLOW_TYPE_BUFFER);
 #endif
-    for (size_t j = 0; j < n_out; ++j) c.OutputSetBuiltin(j, LMFLOW_TYPE_BUFFER);
+    for (size_t j = 0; j < n_out; ++j) c.OutputSetBuiltin(j, LAMFLOW_TYPE_BUFFER);
   }
 
   ~OnnxInfer() override { ReleaseSession(); }
 
-  lmflow::Status Initialize(lmflow::Context& cc) override {
-#if defined(LMFLOW_ONNX_INFER_HAS_GPU_BUFFER)
-    lmflow::gpu::RegisterType();
+  lamflow::Status Initialize(lamflow::Context& cc) override {
+#if defined(LAMFLOW_ONNX_INFER_HAS_GPU_BUFFER)
+    lamflow::gpu::RegisterType();
 #endif
     ReleaseSession();
 
@@ -85,7 +85,7 @@ class OnnxInfer final : public lmflow::Kernel {
     if (!api_) return cc.Fail("OnnxInfer: failed to initialize ONNX Runtime C API");
 
     const char* model_path = nullptr;
-    if (cc.RequireOption("model_path", &model_path) != LMFLOW_OK || !model_path ||
+    if (cc.RequireOption("model_path", &model_path) != LAMFLOW_OK || !model_path ||
         !*model_path) {
       return cc.Fail("OnnxInfer: required option 'model_path' is missing");
     }
@@ -154,16 +154,16 @@ class OnnxInfer final : public lmflow::Kernel {
     }
     msg << "]";
     cc.LogInfo(msg.str().c_str());
-    return lmflow::Status::Ok();
+    return lamflow::Status::Ok();
   }
 
-  lmflow::Status BeginRun(lmflow::Context& /*cc*/) override {
+  lamflow::Status BeginRun(lamflow::Context& /*cc*/) override {
     frames_inferred_.store(0, std::memory_order_relaxed);
     total_infer_us_.store(0, std::memory_order_relaxed);
-    return lmflow::Status::Ok();
+    return lamflow::Status::Ok();
   }
 
-  lmflow::Status Process(lmflow::Context& cc) override {
+  lamflow::Status Process(lamflow::Context& cc) override {
     if (!session_) return cc.Fail("OnnxInfer: session is not initialized");
 
     const size_t n_in = bound_inputs_.size();
@@ -173,13 +173,13 @@ class OnnxInfer final : public lmflow::Kernel {
     }
 
     // All scratch storage is local so Process() is thread-safe for max_in_flight > 1.
-    std::vector<lmflow::Packet> in_packets(n_in);
+    std::vector<lamflow::Packet> in_packets(n_in);
     std::vector<std::vector<uint8_t>> scratch_buffers(n_in);
     std::vector<std::vector<int64_t>> feed_shapes(n_in);
     std::vector<OrtValue*> in_values(n_in, nullptr);
     std::vector<OrtValue*> out_values(n_out, nullptr);
-#if defined(LMFLOW_ONNX_INFER_HAS_GPU_BUFFER)
-    std::vector<std::unique_ptr<lmflow::gpu::HostMapGuard>> gpu_maps(n_in);
+#if defined(LAMFLOW_ONNX_INFER_HAS_GPU_BUFFER)
+    std::vector<std::unique_ptr<lamflow::gpu::HostMapGuard>> gpu_maps(n_in);
 #endif
 
     // RAII guard ensures zero OrtValue leaks on any early error return.
@@ -210,10 +210,10 @@ class OnnxInfer final : public lmflow::Kernel {
       const TensorSpec& spec = bound_inputs_[i];
 
       bool wrapped = false;
-#if defined(LMFLOW_ONNX_INFER_HAS_GPU_BUFFER)
-      if (const LMFlowGpuBuffer* gpu = lmflow::gpu::TryGet(in_packets[i])) {
+#if defined(LAMFLOW_ONNX_INFER_HAS_GPU_BUFFER)
+      if (const LamFlowGpuBuffer* gpu = lamflow::gpu::TryGet(in_packets[i])) {
         try {
-          gpu_maps[i] = std::make_unique<lmflow::gpu::HostMapGuard>(*gpu);
+          gpu_maps[i] = std::make_unique<lamflow::gpu::HostMapGuard>(*gpu);
         } catch (const std::exception& e) {
           return cc.Fail(("OnnxInfer: input " + std::to_string(i) +
                           " GpuBuffer sync/host_map failed: " + e.what())
@@ -224,16 +224,16 @@ class OnnxInfer final : public lmflow::Kernel {
                           " mapped GpuBuffer pointer is null")
                              .c_str());
         }
-        if (gpu->ndim <= 0 || gpu->ndim > LMFLOW_MAX_DIMS) {
+        if (gpu->ndim <= 0 || gpu->ndim > LAMFLOW_MAX_DIMS) {
           return cc.Fail(("OnnxInfer: input " + std::to_string(i) +
                           " GpuBuffer must declare tensor shape (ndim 1..8)")
                              .c_str());
         }
-        const ONNXTensorElementDataType got_ort = detail::LmflowToOrtDType(gpu->dtype);
+        const ONNXTensorElementDataType got_ort = detail::LamflowToOrtDType(gpu->dtype);
         if (got_ort == ONNX_TENSOR_ELEMENT_DATA_TYPE_UNDEFINED || got_ort != spec.dtype) {
           return cc.Fail(("OnnxInfer: input " + std::to_string(i) + " ('" + spec.name +
                           "') GpuBuffer dtype mismatch: got " +
-                          detail::LmflowDTypeName(gpu->dtype) + ", expected " +
+                          detail::LamflowDTypeName(gpu->dtype) + ", expected " +
                           detail::OrtDTypeName(spec.dtype))
                              .c_str());
         }
@@ -243,7 +243,7 @@ class OnnxInfer final : public lmflow::Kernel {
                           "') " + err)
                              .c_str());
         }
-        const size_t elem_size = lmflow_dtype_size(gpu->dtype);
+        const size_t elem_size = lamflow_dtype_size(gpu->dtype);
         size_t elem_count = 0;
         size_t byte_size = 0;
         if (!detail::TryComputeShapeByteSize(feed_shapes[i].data(), feed_shapes[i].size(),
@@ -267,31 +267,31 @@ class OnnxInfer final : public lmflow::Kernel {
       }
 #endif
       if (!wrapped) {
-        LMFlowBuffer buf{};
+        LamFlowBuffer buf{};
         if (!in_packets[i].AsBuffer(&buf)) {
           return cc.Fail(("OnnxInfer: input port " + std::to_string(i) + " ('" + spec.name +
                           "') is not a Buffer packet")
                              .c_str());
         }
-        if (buf.device != LMFLOW_DEVICE_CPU) {
+        if (buf.device != LAMFLOW_DEVICE_CPU) {
           return cc.Fail(("OnnxInfer: input port " + std::to_string(i) +
                           " must be a CPU Buffer")
                              .c_str());
         }
-        if (buf.ndim <= 0 || buf.ndim > LMFLOW_MAX_DIMS) {
+        if (buf.ndim <= 0 || buf.ndim > LAMFLOW_MAX_DIMS) {
           return cc.Fail(("OnnxInfer: input port " + std::to_string(i) +
                           " has invalid ndim")
                              .c_str());
         }
 
-        const ONNXTensorElementDataType got_ort = detail::LmflowToOrtDType(buf.dtype);
+        const ONNXTensorElementDataType got_ort = detail::LamflowToOrtDType(buf.dtype);
         const bool bool_from_u8 =
             (spec.dtype == ONNX_TENSOR_ELEMENT_DATA_TYPE_BOOL &&
-             buf.dtype == LMFLOW_DTYPE_U8);
+             buf.dtype == LAMFLOW_DTYPE_U8);
         if (!bool_from_u8 &&
             (got_ort == ONNX_TENSOR_ELEMENT_DATA_TYPE_UNDEFINED || got_ort != spec.dtype)) {
           return cc.Fail(("OnnxInfer: input port " + std::to_string(i) + " ('" + spec.name +
-                          "') dtype mismatch: got " + detail::LmflowDTypeName(buf.dtype) +
+                          "') dtype mismatch: got " + detail::LamflowDTypeName(buf.dtype) +
                           ", expected " + detail::OrtDTypeName(spec.dtype))
                              .c_str());
         }
@@ -303,7 +303,7 @@ class OnnxInfer final : public lmflow::Kernel {
                              .c_str());
         }
 
-        const size_t elem_size = lmflow_dtype_size(buf.dtype);
+        const size_t elem_size = lamflow_dtype_size(buf.dtype);
         size_t elem_count = 0;
         size_t byte_size = 0;
         if (!detail::TryComputeShapeByteSize(feed_shapes[i].data(), feed_shapes[i].size(),
@@ -361,7 +361,7 @@ class OnnxInfer final : public lmflow::Kernel {
         std::chrono::duration_cast<std::chrono::microseconds>(t1 - t0).count();
     const double infer_ms = static_cast<double>(infer_us) / 1000.0;
 
-    std::vector<lmflow::Packet> out_packets;
+    std::vector<lamflow::Packet> out_packets;
     out_packets.reserve(n_out);
 
     for (size_t j = 0; j < n_out; ++j) {
@@ -398,8 +398,8 @@ class OnnxInfer final : public lmflow::Kernel {
       }
 
       bool is_bool = false;
-      const int32_t lmflow_dtype = detail::OrtToLmflowDType(ort_dtype, &is_bool);
-      if (lmflow_dtype < 0) {
+      const int32_t lamflow_dtype = detail::OrtToLamflowDType(ort_dtype, &is_bool);
+      if (lamflow_dtype < 0) {
         return cc.Fail(("OnnxInfer: unsupported ONNX output dtype '" +
                         std::string(detail::OrtDTypeName(ort_dtype)) + "' on output '" +
                         bound_outputs_[j].name + "'")
@@ -409,18 +409,18 @@ class OnnxInfer final : public lmflow::Kernel {
       bool is_scalar = false;
       std::vector<int64_t> out_shape = dims;
       if (out_shape.empty()) {
-        // LMFlowBuffer requires ndim >= 1; wrap 0D scalar as [1] with metadata flag.
+        // LamFlowBuffer requires ndim >= 1; wrap 0D scalar as [1] with metadata flag.
         out_shape.push_back(1);
         is_scalar = true;
       }
-      if (out_shape.size() > static_cast<size_t>(LMFLOW_MAX_DIMS)) {
+      if (out_shape.size() > static_cast<size_t>(LAMFLOW_MAX_DIMS)) {
         return cc.Fail(("OnnxInfer: output '" + bound_outputs_[j].name + "' rank " +
-                        std::to_string(out_shape.size()) + " exceeds LMFLOW_MAX_DIMS (" +
-                        std::to_string(LMFLOW_MAX_DIMS) + ")")
+                        std::to_string(out_shape.size()) + " exceeds LAMFLOW_MAX_DIMS (" +
+                        std::to_string(LAMFLOW_MAX_DIMS) + ")")
                            .c_str());
       }
 
-      const size_t elem_size = lmflow_dtype_size(lmflow_dtype);
+      const size_t elem_size = lamflow_dtype_size(lamflow_dtype);
       size_t elem_count = 0;
       size_t byte_size = 0;
       if (!detail::TryComputeShapeByteSize(out_shape.data(), out_shape.size(), elem_size,
@@ -436,13 +436,13 @@ class OnnxInfer final : public lmflow::Kernel {
         }
       }
 
-      LMFlowBuffer out_buf{};
-      lmflow::Packet out_pkt =
+      LamFlowBuffer out_buf{};
+      lamflow::Packet out_pkt =
           byte_size > 0
-              ? lmflow::Packet::NewBufferUninitialized(static_cast<int32_t>(out_shape.size()),
-                                                       out_shape.data(), lmflow_dtype, &out_buf)
-              : lmflow::Packet::NewBuffer(static_cast<int32_t>(out_shape.size()),
-                                          out_shape.data(), lmflow_dtype, &out_buf);
+              ? lamflow::Packet::NewBufferUninitialized(static_cast<int32_t>(out_shape.size()),
+                                                       out_shape.data(), lamflow_dtype, &out_buf)
+              : lamflow::Packet::NewBuffer(static_cast<int32_t>(out_shape.size()),
+                                          out_shape.data(), lamflow_dtype, &out_buf);
       if (out_pkt.IsEmpty() || (byte_size > 0 && !out_buf.data)) {
         return cc.Fail("OnnxInfer: failed to allocate output Buffer packet");
       }
@@ -460,10 +460,10 @@ class OnnxInfer final : public lmflow::Kernel {
       if (forward_metadata_ && n_in > 0) {
         detail::ForwardPacketMetadata(in_packets[0], out_pkt);
       }
-      if (out_pkt.SetMetadata("inference_ms", infer_ms) != LMFLOW_OK ||
-          out_pkt.SetMetadata("execution_provider", active_provider_.c_str()) != LMFLOW_OK ||
-          out_pkt.SetMetadata("onnx_output_name", bound_outputs_[j].name.c_str()) != LMFLOW_OK ||
-          (is_scalar && out_pkt.SetMetadata("onnx_scalar", true) != LMFLOW_OK)) {
+      if (out_pkt.SetMetadata("inference_ms", infer_ms) != LAMFLOW_OK ||
+          out_pkt.SetMetadata("execution_provider", active_provider_.c_str()) != LAMFLOW_OK ||
+          out_pkt.SetMetadata("onnx_output_name", bound_outputs_[j].name.c_str()) != LAMFLOW_OK ||
+          (is_scalar && out_pkt.SetMetadata("onnx_scalar", true) != LAMFLOW_OK)) {
         return cc.Fail("OnnxInfer: failed to attach output metadata");
       }
 
@@ -481,10 +481,10 @@ class OnnxInfer final : public lmflow::Kernel {
     for (size_t j = 0; j < n_out; ++j) {
       cc.Emit(j, std::move(out_packets[j]).At(ts));
     }
-    return lmflow::Status::Ok();
+    return lamflow::Status::Ok();
   }
 
-  lmflow::Status EndRun(lmflow::Context& cc) override {
+  lamflow::Status EndRun(lamflow::Context& cc) override {
     const int64_t frames = frames_inferred_.load(std::memory_order_relaxed);
     const int64_t total_us = total_infer_us_.load(std::memory_order_relaxed);
     const double avg_ms = frames > 0 ? (static_cast<double>(total_us) / 1000.0 / frames) : 0.0;
@@ -494,12 +494,12 @@ class OnnxInfer final : public lmflow::Kernel {
        << ", provider=" << active_provider_
        << ", avg_infer_ms=" << avg_ms;
     cc.LogInfo(os.str().c_str());
-    return lmflow::Status::Ok();
+    return lamflow::Status::Ok();
   }
 
-  lmflow::Status Shutdown(lmflow::Context& /*cc*/) override {
+  lamflow::Status Shutdown(lamflow::Context& /*cc*/) override {
     ReleaseSession();
-    return lmflow::Status::Ok();
+    return lamflow::Status::Ok();
   }
 
  private:
@@ -595,7 +595,7 @@ class OnnxInfer final : public lmflow::Kernel {
   }
 
   bool BindPorts(
-      const lmflow::Context& cc,
+      const lamflow::Context& cc,
       bool has_in_names, const std::vector<std::string>& opt_in_names,
       bool has_in_map, const std::vector<std::pair<std::string, std::string>>& opt_in_map,
       bool has_out_names, const std::vector<std::string>& opt_out_names,
@@ -782,6 +782,6 @@ class OnnxInfer final : public lmflow::Kernel {
   std::atomic<int64_t> total_infer_us_{0};
 };
 
-}  // namespace lmflow_onnx
+}  // namespace lamflow_onnx
 
-#endif  // LMFLOW_ONNX_INFER_HPP_
+#endif  // LAMFLOW_ONNX_INFER_HPP_

@@ -1,5 +1,5 @@
-#ifndef LMFLOW_ONNX_DRAW_BOXES_HPP_
-#define LMFLOW_ONNX_DRAW_BOXES_HPP_
+#ifndef LAMFLOW_ONNX_DRAW_BOXES_HPP_
+#define LAMFLOW_ONNX_DRAW_BOXES_HPP_
 
 #include <algorithm>
 #include <cstdint>
@@ -8,10 +8,10 @@
 #include <utility>
 #include <vector>
 
-#include <lmflow/flow.hpp>
-#include <lmflow/mat.hpp>
+#include <lamflow/flow.hpp>
+#include <lamflow/mat.hpp>
 
-namespace lmflow_onnx {
+namespace lamflow_onnx {
 
 namespace draw_detail {
 
@@ -48,7 +48,7 @@ inline std::vector<Box> ParseBoxesJson(const std::string& json) {
   return boxes;
 }
 
-inline void CopyMetadata(const lmflow::Packet& src, lmflow::Packet* dst) {
+inline void CopyMetadata(const lamflow::Packet& src, lamflow::Packet* dst) {
   for (const auto& key : src.MetadataKeys()) {
     int64_t iv = 0;
     double dv = 0.0;
@@ -68,23 +68,23 @@ inline void CopyMetadata(const lmflow::Packet& src, lmflow::Packet* dst) {
 
 }  // namespace draw_detail
 
-class OnnxDrawBoxes : public lmflow::Kernel {
+class OnnxDrawBoxes : public lamflow::Kernel {
  public:
-  static void GetContract(lmflow::Contract& c) {
-    c.InputSetBuiltin(0, LMFLOW_TYPE_BUFFER);
-    c.OutputSetBuiltin(0, LMFLOW_TYPE_BUFFER);
+  static void GetContract(lamflow::Contract& c) {
+    c.InputSetBuiltin(0, LAMFLOW_TYPE_BUFFER);
+    c.OutputSetBuiltin(0, LAMFLOW_TYPE_BUFFER);
   }
 
-  lmflow::Status Initialize(lmflow::Context& cc) override {
+  lamflow::Status Initialize(lamflow::Context& cc) override {
     color_r_ = static_cast<uint8_t>(std::max<int64_t>(0, std::min<int64_t>(255, cc.OptionI64("color_r", 32))));
     color_g_ = static_cast<uint8_t>(std::max<int64_t>(0, std::min<int64_t>(255, cc.OptionI64("color_g", 220))));
     color_b_ = static_cast<uint8_t>(std::max<int64_t>(0, std::min<int64_t>(255, cc.OptionI64("color_b", 96))));
     thickness_ = static_cast<int>(std::max<int64_t>(1, cc.OptionI64("thickness", 2)));
-    return lmflow::Status::Ok();
+    return lamflow::Status::Ok();
   }
 
-  lmflow::Status Process(lmflow::Context& cc) override {
-    lmflow::Packet input = cc.TakeInput(0);
+  lamflow::Status Process(lamflow::Context& cc) override {
+    lamflow::Packet input = cc.TakeInput(0);
     const char* det_json_ptr = nullptr;
     std::string det_json;
     if (input.Metadata("detections_json", &det_json_ptr) && det_json_ptr) {
@@ -94,15 +94,15 @@ class OnnxDrawBoxes : public lmflow::Kernel {
     if (boxes.empty()) {
       cc.CounterAdd("draw.frames_annotated", 1);
       cc.Emit(0, std::move(input).At(cc.InputTimestamp()));
-      return lmflow::Status::Ok();
+      return lamflow::Status::Ok();
     }
 
     // Save metadata before consuming input into Mat (Mat::FromPacket takes buffer only).
-    lmflow::Packet meta_snapshot = input.Clone();
-    lmflow::Mat mat = lmflow::Mat::FromPacket(std::move(input));
+    lamflow::Packet meta_snapshot = input.Clone();
+    lamflow::Mat mat = lamflow::Mat::FromPacket(std::move(input));
     {
-      lmflow::MutableMatView view = mat.MutableView();
-      if (view.ndim() == 3 && view.dtype() == LMFLOW_DTYPE_U8 && view.channels() >= 3) {
+      lamflow::MutableMatView view = mat.MutableView();
+      if (view.ndim() == 3 && view.dtype() == LAMFLOW_DTYPE_U8 && view.channels() >= 3) {
         const int h = static_cast<int>(view.rows());
         const int w = static_cast<int>(view.cols());
         auto* base = static_cast<uint8_t*>(view.data());
@@ -137,12 +137,12 @@ class OnnxDrawBoxes : public lmflow::Kernel {
       }
     }
 
-    lmflow::Packet out = mat.ToPacket().At(cc.InputTimestamp());
+    lamflow::Packet out = mat.ToPacket().At(cc.InputTimestamp());
     draw_detail::CopyMetadata(meta_snapshot, &out);
     cc.CounterAdd("draw.frames_annotated", 1);
     cc.CounterAdd("draw.boxes_drawn", static_cast<int64_t>(boxes.size()));
     cc.Emit(0, std::move(out));
-    return lmflow::Status::Ok();
+    return lamflow::Status::Ok();
   }
 
  private:
@@ -152,6 +152,6 @@ class OnnxDrawBoxes : public lmflow::Kernel {
   int thickness_ = 2;
 };
 
-}  // namespace lmflow_onnx
+}  // namespace lamflow_onnx
 
-#endif  // LMFLOW_ONNX_DRAW_BOXES_HPP_
+#endif  // LAMFLOW_ONNX_DRAW_BOXES_HPP_

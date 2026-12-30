@@ -2,13 +2,13 @@
 #
 # Composes:
 #   - Built-in CV:     ImageRead, SinkKernel
-#   - lmflow-image:    LetterboxResize -> ImageToTensor (produces F32 NCHW [3, H, W])
-#   - lmflow-onnx:     OnnxInfer (model-agnostic N-in / M-out pure-tensor ORT runner;
+#   - lamflow-image:    LetterboxResize -> ImageToTensor (produces F32 NCHW [3, H, W])
+#   - lamflow-onnx:     OnnxInfer (model-agnostic N-in / M-out pure-tensor ORT runner;
 #                      auto_batch=true adds batch axis [1, 3, H, W] with zero copy)
 #
-# Run natively via lmflow CLI:
-#   LMFLOW_KERNEL_PATH=/path/to/build-lmflow-onnx:/path/to/build-lmflow-image \
-#     lmflow run pipelines/generic_onnx_infer.yaml -- \
+# Run natively via lamflow CLI:
+#   LAMFLOW_KERNEL_PATH=/path/to/build-lamflow-onnx:/path/to/build-lamflow-image \
+#     lamflow run pipelines/generic_onnx_infer.yaml -- \
 #       input_path=portrait.png \
 #       model_path=tiny_matting_net.onnx \
 #       input_width=64 input_height=64 \

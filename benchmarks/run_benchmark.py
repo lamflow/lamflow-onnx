@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Reproducible LMFlow + ONNX Runtime benchmark & bottleneck diagnosis suite.
+"""Reproducible LamFlow + ONNX Runtime benchmark & bottleneck diagnosis suite.
 
 Compares FOUR configurations on the exact same ONNX model and PNG frame sequence,
 each executed in a clean isolated subprocess so peak RSS and wall-clock time are
@@ -7,9 +7,9 @@ measured fairly without allocator or cache cross-contamination:
 
   1. python_seq      : Pure-Python single-threaded loop (PIL + NumPy + ONNX Runtime)
   2. python_threaded : Hand-rolled Python 3-stage ThreadPoolExecutor + bounded Queue
-  3. lmflow_untuned  : Native lmflow CLI, SAME YAML, infer_threads=1 infer_concurrency=1 queue_capacity=2
+  3. lamflow_untuned  : Native lamflow CLI, SAME YAML, infer_threads=1 infer_concurrency=1 queue_capacity=2
                        (--trace + --diag-dot reveal detector bottleneck & lossless backpressure)
-  4. lmflow_tuned    : Native lmflow CLI, SAME YAML (0 edits!), infer_threads=N infer_concurrency=N queue_capacity=16
+  4. lamflow_tuned    : Native lamflow CLI, SAME YAML (0 edits!), infer_threads=N infer_concurrency=N queue_capacity=16
 """
 
 from __future__ import annotations
@@ -439,7 +439,7 @@ def _parse_diag_dot(dot_text: str) -> dict[str, Any]:
     return out
 
 
-def _run_lmflow_arm(
+def _run_lamflow_arm(
     arm_name: str,
     args: argparse.Namespace,
     infer_threads: int,
@@ -472,7 +472,7 @@ def _run_lmflow_arm(
         "high_sink_executor=post",
         "output_dir=" + str(arm_dir.resolve()),
     ]
-    env = dict(os.environ, LMFLOW_KERNEL_PATH=str(args.plugin_dir.resolve()))
+    env = dict(os.environ, LAMFLOW_KERNEL_PATH=str(args.plugin_dir.resolve()))
 
     stdout_file = arm_dir / "cli_stdout.json"
     stderr_file = arm_dir / "cli_stderr.log"
@@ -485,7 +485,7 @@ def _run_lmflow_arm(
     stdout = stdout_file.read_text(encoding="utf-8")
     stderr = stderr_file.read_text(encoding="utf-8")
     if returncode != 0:
-        raise RuntimeError("lmflow run failed: " + stderr + stdout)
+        raise RuntimeError("lamflow run failed: " + stderr + stdout)
 
     rss_raw = ru.ru_maxrss
     peak_rss_mib = rss_raw / (1024.0 * 1024.0) if sys.platform == "darwin" else rss_raw / 1024.0
@@ -559,9 +559,9 @@ def _invoke_isolated_python_arm(mode: str, args: argparse.Namespace) -> dict[str
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="LMFlow + ONNX Runtime head-to-head benchmark & bottleneck diagnosis.")
-    parser.add_argument("--cli", type=pathlib.Path, help="Path to lmflow CLI binary")
-    parser.add_argument("--plugin-dir", type=pathlib.Path, help="Directory containing liblmflow_onnx.{so,dylib,dll}")
+    parser = argparse.ArgumentParser(description="LamFlow + ONNX Runtime head-to-head benchmark & bottleneck diagnosis.")
+    parser.add_argument("--cli", type=pathlib.Path, help="Path to lamflow CLI binary")
+    parser.add_argument("--plugin-dir", type=pathlib.Path, help="Directory containing liblamflow_onnx.{so,dylib,dll}")
     parser.add_argument("--yaml", default=pathlib.Path("pipelines/vision_detect.yaml"), type=pathlib.Path)
     parser.add_argument("--model", required=True, type=pathlib.Path)
     parser.add_argument("--frames-pattern", required=True)
@@ -585,8 +585,8 @@ def main() -> int:
     results = [
         _invoke_isolated_python_arm("python_seq", args),
         _invoke_isolated_python_arm("python_threaded", args),
-        _run_lmflow_arm("lmflow_untuned", args, infer_threads=1, infer_concurrency=1, queue_capacity=2),
-        _run_lmflow_arm("lmflow_tuned", args, infer_threads=args.tuned_concurrency, infer_concurrency=args.tuned_concurrency, queue_capacity=16),
+        _run_lamflow_arm("lamflow_untuned", args, infer_threads=1, infer_concurrency=1, queue_capacity=2),
+        _run_lamflow_arm("lamflow_tuned", args, infer_threads=args.tuned_concurrency, infer_concurrency=args.tuned_concurrency, queue_capacity=16),
     ]
 
     report = {
@@ -634,7 +634,7 @@ def main() -> int:
         f"{tuned['steady_fps']/max(py_thr['steady_fps'], 0.1):.2f}x vs Python threaded)."
     )
     print(
-        f"- Peak RSS: LMFlow tuned {tuned['peak_rss_mib']:.1f} MiB vs Python threaded {py_thr['peak_rss_mib']:.1f} MiB "
+        f"- Peak RSS: LamFlow tuned {tuned['peak_rss_mib']:.1f} MiB vs Python threaded {py_thr['peak_rss_mib']:.1f} MiB "
         f"({py_thr['peak_rss_mib']/max(tuned['peak_rss_mib'], 0.1):.2f}x lower memory footprint)."
     )
     print(f"- Full report written to: {report_path}")

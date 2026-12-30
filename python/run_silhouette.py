@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""Thin Python orchestrator for the pluginized LMFlow human silhouette pipeline.
+"""Thin Python orchestrator for the pluginized LamFlow human silhouette pipeline.
 
 Zero ML math or image processing runs in Python:
-  - Inference runs in C++ via lmflow-onnx (OnnxSegment + ONNX Runtime).
+  - Inference runs in C++ via lamflow-onnx (OnnxSegment + ONNX Runtime).
   - Edge refinement, feathering, and RGBA compositing run in C++ via
-    plugins/lmflow-image (GuidedFilter -> GaussianBlur -> AlphaCompose).
+    plugins/lamflow-image (GuidedFilter -> GaussianBlur -> AlphaCompose).
   - Image decoding and RGBA PNG encoding run in C++ via built-in ImageRead / ImageWrite.
 
 Python only validates arguments, selects a model preprocessing preset, loads
-the compiled Plugin ABI v3 shared libraries (or delegates to the native lmflow
+the compiled Plugin ABI v3 shared libraries (or delegates to the native lamflow
 CLI), and executes pipelines/human_silhouette.yaml (or pipelines/human_cutout.yaml).
 """
 
@@ -91,7 +91,7 @@ def discover_plugin_libraries(plugin_dirs: list[pathlib.Path]) -> list[pathlib.P
         if not d.is_dir():
             raise FileNotFoundError(f"plugin path does not exist: {d}")
         for entry in sorted(d.iterdir()):
-            if entry.is_file() and entry.suffix in exts and "lmflow_" in entry.name:
+            if entry.is_file() and entry.suffix in exts and "lamflow_" in entry.name:
                 found.append(entry)
     return found
 
@@ -101,22 +101,22 @@ def run_via_python_sdk(
     plugin_dirs: list[pathlib.Path],
     params: dict[str, Any],
 ) -> float:
-    import lmflow  # Imported lazily so --cli mode works without pylmflow installed.
+    import lamflow  # Imported lazily so --cli mode works without lamflow installed.
 
     libs = discover_plugin_libraries(plugin_dirs)
     if not libs:
-        raise RuntimeError(f"no LMFlow plugin shared libraries found under: {plugin_dirs}")
+        raise RuntimeError(f"no LamFlow plugin shared libraries found under: {plugin_dirs}")
     for lib in libs:
-        lmflow.load_plugin(lib)
+        lamflow.load_plugin(lib)
 
     yaml_text = substitute_yaml(yaml_path, params)
     t0 = time.perf_counter()
-    with lmflow.Graph.from_yaml(yaml_text) as graph:
+    with lamflow.Graph.from_yaml(yaml_text) as graph:
         graph.start()
         graph.wait_done()
         err = graph.last_error()
         if err:
-            raise RuntimeError(f"LMFlow graph failed: {err}")
+            raise RuntimeError(f"LamFlow graph failed: {err}")
     return (time.perf_counter() - t0) * 1000.0
 
 
@@ -129,7 +129,7 @@ def run_via_cli(
 ) -> tuple[float, dict[str, Any]]:
     search_dirs = [str(p.parent if p.is_file() else p) for p in plugin_dirs]
     env = dict(os.environ)
-    env["LMFLOW_KERNEL_PATH"] = os.pathsep.join(search_dirs)
+    env["LAMFLOW_KERNEL_PATH"] = os.pathsep.join(search_dirs)
 
     cmd = [str(cli_path), "run", str(yaml_path), "--json"]
     if trace_path is not None:
@@ -148,7 +148,7 @@ def run_via_cli(
 def main() -> int:
     repo_root = pathlib.Path(__file__).resolve().parent.parent
     ap = argparse.ArgumentParser(
-        description="Thin orchestrator for pluginized LMFlow human silhouette / cutout graphs."
+        description="Thin orchestrator for pluginized LamFlow human silhouette / cutout graphs."
     )
     ap.add_argument("--input", required=True, type=pathlib.Path, help="Input portrait image (JPG/PNG)")
     ap.add_argument("--output", required=True, type=pathlib.Path, help="Output RGBA PNG path")
@@ -159,7 +159,7 @@ def main() -> int:
         action="append",
         required=True,
         type=pathlib.Path,
-        help="Directory (or shared library) for lmflow-onnx / lmflow-image plugins; pass multiple times",
+        help="Directory (or shared library) for lamflow-onnx / lamflow-image plugins; pass multiple times",
     )
     ap.add_argument(
         "--mode",
@@ -179,7 +179,7 @@ def main() -> int:
     ap.add_argument("--guided-subsample", type=int, default=1)
     ap.add_argument("--feather-sigma", type=float, default=1.5)
     ap.add_argument("--infer-threads", type=int, default=4)
-    ap.add_argument("--cli", type=pathlib.Path, help="Optional path to native lmflow CLI binary")
+    ap.add_argument("--cli", type=pathlib.Path, help="Optional path to native lamflow CLI binary")
     ap.add_argument("--trace", type=pathlib.Path, help="Optional Chrome trace output path (CLI mode)")
     args = ap.parse_args()
 
@@ -229,7 +229,7 @@ def main() -> int:
     if args.cli is not None:
         elapsed_ms, summary = run_via_cli(args.cli, yaml_path, args.plugin_dirs, params, args.trace)
         print(
-            f"[lmflow-cli] mode={args.mode} preset={args.preset} "
+            f"[lamflow-cli] mode={args.mode} preset={args.preset} "
             f"elapsed={elapsed_ms:.1f} ms output={args.output}"
         )
         if "nodes" in summary:
@@ -239,7 +239,7 @@ def main() -> int:
     else:
         elapsed_ms = run_via_python_sdk(yaml_path, args.plugin_dirs, params)
         print(
-            f"[lmflow-python] mode={args.mode} preset={args.preset} "
+            f"[lamflow-python] mode={args.mode} preset={args.preset} "
             f"elapsed={elapsed_ms:.1f} ms output={args.output}"
         )
     return 0

@@ -123,7 +123,7 @@ def _wrap_model(graph: bytes, opset_version: int = 17) -> bytes:
     opset = _field_str(1, "") + _field_varint(2, opset_version)
     return (
         _field_varint(1, 8)  # ir_version = 8
-        + _field_str(2, "lmflow-onnx")
+        + _field_str(2, "lamflow-onnx")
         + _field_bytes(7, graph)
         + _field_bytes(8, opset)
     )
@@ -213,7 +213,7 @@ def build_tiny_cnn_detector(output_path: pathlib.Path) -> None:
     opset = _field_str(1, "") + _field_varint(2, 17)
     model = (
         _field_varint(1, 8)  # ir_version = 8
-        + _field_str(2, "lmflow-onnx")
+        + _field_str(2, "lamflow-onnx")
         + _field_bytes(7, graph)
         + _field_bytes(8, opset)
     )
@@ -257,7 +257,7 @@ def build_tiny_matting_net(output_path: pathlib.Path) -> None:
     opset = _field_str(1, "") + _field_varint(2, 17)
     model = (
         _field_varint(1, 8)
-        + _field_str(2, "lmflow-onnx")
+        + _field_str(2, "lamflow-onnx")
         + _field_bytes(7, graph)
         + _field_bytes(8, opset)
     )

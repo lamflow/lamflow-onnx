@@ -1,12 +1,12 @@
-#ifndef LMFLOW_ONNX_ORT_COMMON_HPP_
-#define LMFLOW_ONNX_ORT_COMMON_HPP_
+#ifndef LAMFLOW_ONNX_ORT_COMMON_HPP_
+#define LAMFLOW_ONNX_ORT_COMMON_HPP_
 
 #include <onnxruntime_c_api.h>
 
 #if defined(__has_include)
 #if __has_include(<dml_provider_factory.h>)
 #include <dml_provider_factory.h>
-#define LMFLOW_ONNX_HAS_DML_HEADER 1
+#define LAMFLOW_ONNX_HAS_DML_HEADER 1
 #endif
 #endif
 
@@ -22,9 +22,9 @@
 #include <utility>
 #include <vector>
 
-#include <lmflow/flow.hpp>
+#include <lamflow/flow.hpp>
 
-namespace lmflow_onnx {
+namespace lamflow_onnx {
 namespace detail {
 
 inline const OrtApi* GetOrtApi() {
@@ -43,7 +43,7 @@ inline OrtEnv* SharedOrtEnv(std::string* error_out) {
     if (error_out) *error_out = "failed to resolve ONNX Runtime C API";
     return nullptr;
   }
-  OrtStatus* st = api->CreateEnv(ORT_LOGGING_LEVEL_WARNING, "lmflow_onnx", &env);
+  OrtStatus* st = api->CreateEnv(ORT_LOGGING_LEVEL_WARNING, "lamflow_onnx", &env);
   if (st) {
     if (error_out) *error_out = api->GetErrorMessage(st);
     api->ReleaseStatus(st);
@@ -204,58 +204,58 @@ inline float Float16BitsToFloat32(uint16_t h) {
   return f;
 }
 
-// --- Bidirectional LMFlow <-> ONNX Runtime DType mapping ---
+// --- Bidirectional LamFlow <-> ONNX Runtime DType mapping ---
 
-inline ONNXTensorElementDataType LmflowToOrtDType(int32_t dtype) {
+inline ONNXTensorElementDataType LamflowToOrtDType(int32_t dtype) {
   switch (dtype) {
-    case LMFLOW_DTYPE_U8:
+    case LAMFLOW_DTYPE_U8:
       return ONNX_TENSOR_ELEMENT_DATA_TYPE_UINT8;
-    case LMFLOW_DTYPE_I8:
+    case LAMFLOW_DTYPE_I8:
       return ONNX_TENSOR_ELEMENT_DATA_TYPE_INT8;
-    case LMFLOW_DTYPE_U16:
+    case LAMFLOW_DTYPE_U16:
       return ONNX_TENSOR_ELEMENT_DATA_TYPE_UINT16;
-    case LMFLOW_DTYPE_I16:
+    case LAMFLOW_DTYPE_I16:
       return ONNX_TENSOR_ELEMENT_DATA_TYPE_INT16;
-    case LMFLOW_DTYPE_I32:
+    case LAMFLOW_DTYPE_I32:
       return ONNX_TENSOR_ELEMENT_DATA_TYPE_INT32;
-    case LMFLOW_DTYPE_I64:
+    case LAMFLOW_DTYPE_I64:
       return ONNX_TENSOR_ELEMENT_DATA_TYPE_INT64;
-    case LMFLOW_DTYPE_F16:
+    case LAMFLOW_DTYPE_F16:
       return ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT16;
-    case LMFLOW_DTYPE_F32:
+    case LAMFLOW_DTYPE_F32:
       return ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT;
-    case LMFLOW_DTYPE_F64:
+    case LAMFLOW_DTYPE_F64:
       return ONNX_TENSOR_ELEMENT_DATA_TYPE_DOUBLE;
     default:
       return ONNX_TENSOR_ELEMENT_DATA_TYPE_UNDEFINED;
   }
 }
 
-inline int32_t OrtToLmflowDType(ONNXTensorElementDataType ort_dtype,
+inline int32_t OrtToLamflowDType(ONNXTensorElementDataType ort_dtype,
                                 bool* is_bool_out = nullptr) {
   if (is_bool_out) *is_bool_out = false;
   switch (ort_dtype) {
     case ONNX_TENSOR_ELEMENT_DATA_TYPE_UINT8:
-      return LMFLOW_DTYPE_U8;
+      return LAMFLOW_DTYPE_U8;
     case ONNX_TENSOR_ELEMENT_DATA_TYPE_BOOL:
       if (is_bool_out) *is_bool_out = true;
-      return LMFLOW_DTYPE_U8;
+      return LAMFLOW_DTYPE_U8;
     case ONNX_TENSOR_ELEMENT_DATA_TYPE_INT8:
-      return LMFLOW_DTYPE_I8;
+      return LAMFLOW_DTYPE_I8;
     case ONNX_TENSOR_ELEMENT_DATA_TYPE_UINT16:
-      return LMFLOW_DTYPE_U16;
+      return LAMFLOW_DTYPE_U16;
     case ONNX_TENSOR_ELEMENT_DATA_TYPE_INT16:
-      return LMFLOW_DTYPE_I16;
+      return LAMFLOW_DTYPE_I16;
     case ONNX_TENSOR_ELEMENT_DATA_TYPE_INT32:
-      return LMFLOW_DTYPE_I32;
+      return LAMFLOW_DTYPE_I32;
     case ONNX_TENSOR_ELEMENT_DATA_TYPE_INT64:
-      return LMFLOW_DTYPE_I64;
+      return LAMFLOW_DTYPE_I64;
     case ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT16:
-      return LMFLOW_DTYPE_F16;
+      return LAMFLOW_DTYPE_F16;
     case ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT:
-      return LMFLOW_DTYPE_F32;
+      return LAMFLOW_DTYPE_F32;
     case ONNX_TENSOR_ELEMENT_DATA_TYPE_DOUBLE:
-      return LMFLOW_DTYPE_F64;
+      return LAMFLOW_DTYPE_F64;
     default:
       return -1;
   }
@@ -292,25 +292,25 @@ inline const char* OrtDTypeName(ONNXTensorElementDataType dtype) {
   }
 }
 
-inline const char* LmflowDTypeName(int32_t dtype) {
+inline const char* LamflowDTypeName(int32_t dtype) {
   switch (dtype) {
-    case LMFLOW_DTYPE_U8:
+    case LAMFLOW_DTYPE_U8:
       return "u8";
-    case LMFLOW_DTYPE_I8:
+    case LAMFLOW_DTYPE_I8:
       return "i8";
-    case LMFLOW_DTYPE_U16:
+    case LAMFLOW_DTYPE_U16:
       return "u16";
-    case LMFLOW_DTYPE_I16:
+    case LAMFLOW_DTYPE_I16:
       return "i16";
-    case LMFLOW_DTYPE_I32:
+    case LAMFLOW_DTYPE_I32:
       return "i32";
-    case LMFLOW_DTYPE_I64:
+    case LAMFLOW_DTYPE_I64:
       return "i64";
-    case LMFLOW_DTYPE_F16:
+    case LAMFLOW_DTYPE_F16:
       return "f16";
-    case LMFLOW_DTYPE_F32:
+    case LAMFLOW_DTYPE_F32:
       return "f32";
-    case LMFLOW_DTYPE_F64:
+    case LAMFLOW_DTYPE_F64:
       return "f64";
     default:
       return "unknown";
@@ -319,9 +319,9 @@ inline const char* LmflowDTypeName(int32_t dtype) {
 
 // --- Contiguous layout check & generic N-D strided buffer packing ---
 
-inline bool IsContiguousCpuBuffer(const LMFlowBuffer& buf) {
-  const size_t elem_size = lmflow_dtype_size(buf.dtype);
-  if (elem_size == 0 || buf.ndim <= 0 || buf.ndim > LMFLOW_MAX_DIMS) return false;
+inline bool IsContiguousCpuBuffer(const LamFlowBuffer& buf) {
+  const size_t elem_size = lamflow_dtype_size(buf.dtype);
+  if (elem_size == 0 || buf.ndim <= 0 || buf.ndim > LAMFLOW_MAX_DIMS) return false;
   bool has_zero = false;
   for (int i = 0; i < buf.ndim; ++i) {
     if (buf.shape[i] < 0 || buf.strides[i] < 0) return false;
@@ -365,11 +365,11 @@ inline bool TryComputeShapeByteSize(const int64_t* dims, size_t ndim, size_t ele
   return true;
 }
 
-inline bool CopyStridedBufferToContiguous(const LMFlowBuffer& buf,
+inline bool CopyStridedBufferToContiguous(const LamFlowBuffer& buf,
                                           std::vector<uint8_t>* out,
                                           std::string* err) {
-  const size_t elem_size = lmflow_dtype_size(buf.dtype);
-  if (elem_size == 0 || buf.ndim <= 0 || buf.ndim > LMFLOW_MAX_DIMS) {
+  const size_t elem_size = lamflow_dtype_size(buf.dtype);
+  if (elem_size == 0 || buf.ndim <= 0 || buf.ndim > LAMFLOW_MAX_DIMS) {
     if (err) *err = "invalid buffer dtype or ndim";
     return false;
   }
@@ -391,7 +391,7 @@ inline bool CopyStridedBufferToContiguous(const LMFlowBuffer& buf,
     return true;
   }
 
-  // Iterative N-D odometer copy (supports arbitrary rank 1..LMFLOW_MAX_DIMS and any stride).
+  // Iterative N-D odometer copy (supports arbitrary rank 1..LAMFLOW_MAX_DIMS and any stride).
   const auto* src_base = static_cast<const uint8_t*>(buf.data);
   uint8_t* dst = out->data();
   const int ndim = buf.ndim;
@@ -400,7 +400,7 @@ inline bool CopyStridedBufferToContiguous(const LMFlowBuffer& buf,
   const int64_t inner_stride = buf.strides[last_axis];
   const bool inner_contiguous = (inner_stride == static_cast<int64_t>(elem_size));
 
-  int64_t coords[LMFLOW_MAX_DIMS] = {};
+  int64_t coords[LAMFLOW_MAX_DIMS] = {};
   for (;;) {
     int64_t byte_off = 0;
     for (int d = 0; d < last_axis; ++d) {
@@ -429,7 +429,7 @@ inline bool CopyStridedBufferToContiguous(const LMFlowBuffer& buf,
   return true;
 }
 
-inline void ForwardPacketMetadata(const lmflow::Packet& src, lmflow::Packet& dst) {
+inline void ForwardPacketMetadata(const lamflow::Packet& src, lamflow::Packet& dst) {
   for (const std::string& key : src.MetadataKeys()) {
     int64_t iv = 0;
     if (src.Metadata(key.c_str(), &iv)) {
@@ -746,7 +746,7 @@ struct SessionConfig {
   std::vector<std::pair<std::string, std::string>> provider_options;
 };
 
-inline bool ParseSessionConfig(const lmflow::Context& cc, SessionConfig* cfg,
+inline bool ParseSessionConfig(const lamflow::Context& cc, SessionConfig* cfg,
                                std::string* err) {
   cfg->intra_op_threads = static_cast<int>(cc.OptionI64("intra_op_threads", 1));
   cfg->inter_op_threads = static_cast<int>(cc.OptionI64("inter_op_threads", 1));
@@ -966,7 +966,7 @@ inline bool TryAppendProvider(
     return ok;
   }
 
-#if defined(LMFLOW_ONNX_HAS_DML_HEADER)
+#if defined(LAMFLOW_ONNX_HAS_DML_HEADER)
   if (canonical_name == "DmlExecutionProvider") {
     const OrtDmlApi* dml_api = nullptr;
     if (CheckOrt(api,
@@ -1138,6 +1138,6 @@ inline bool CreateOrtSession(const OrtApi* api, const std::string& model_path,
 }
 
 }  // namespace detail
-}  // namespace lmflow_onnx
+}  // namespace lamflow_onnx
 
-#endif  // LMFLOW_ONNX_ORT_COMMON_HPP_
+#endif  // LAMFLOW_ONNX_ORT_COMMON_HPP_

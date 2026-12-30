@@ -1,5 +1,5 @@
-#ifndef LMFLOW_ONNX_SEGMENT_HPP_
-#define LMFLOW_ONNX_SEGMENT_HPP_
+#ifndef LAMFLOW_ONNX_SEGMENT_HPP_
+#define LAMFLOW_ONNX_SEGMENT_HPP_
 
 #include <onnxruntime_c_api.h>
 
@@ -16,12 +16,12 @@
 #include <utility>
 #include <vector>
 
-#include <lmflow/flow.hpp>
-#include <lmflow/mat.hpp>
+#include <lamflow/flow.hpp>
+#include <lamflow/mat.hpp>
 
 #include "ort_common.hpp"
 
-namespace lmflow_onnx {
+namespace lamflow_onnx {
 
 namespace seg_detail {
 
@@ -87,7 +87,7 @@ inline void ResizeNearest2DI32(const int32_t* src, int src_h, int src_w,
   }
 }
 
-inline bool IsAllZeroHwcU8(const LMFlowBuffer& buf, int h, int w, int c) {
+inline bool IsAllZeroHwcU8(const LamFlowBuffer& buf, int h, int w, int c) {
   const auto* base = static_cast<const uint8_t*>(buf.data);
   const int64_t s0 = buf.strides[0];
   const int64_t s1 = buf.strides[1];
@@ -123,28 +123,28 @@ inline bool IsAllZeroHwcU8(const LMFlowBuffer& buf, int h, int w, int c) {
 //     nearest-neighbor resized back to input image size when resize_to_input=true.
 //
 // Supports Execution Provider selection via provider/device_id/graph_opt_level/provider_options.
-class OnnxSegment final : public lmflow::Kernel {
+class OnnxSegment final : public lamflow::Kernel {
  public:
   enum class Activation { kNone, kSigmoid, kSoftmax };
   enum class OutputMode { kProbability, kArgmax };
   enum class OutputDtype { kU8, kF32, kI32 };
   enum class OutputLayout { kAuto, kNchw, kNhwc };
 
-  static void GetContract(lmflow::Contract& c) {
-    c.InputSetBuiltin(0, LMFLOW_TYPE_BUFFER);
-    c.OutputSetBuiltin(0, LMFLOW_TYPE_BUFFER);
+  static void GetContract(lamflow::Contract& c) {
+    c.InputSetBuiltin(0, LAMFLOW_TYPE_BUFFER);
+    c.OutputSetBuiltin(0, LAMFLOW_TYPE_BUFFER);
   }
 
   ~OnnxSegment() override { ReleaseSession(); }
 
-  lmflow::Status Initialize(lmflow::Context& cc) override {
+  lamflow::Status Initialize(lamflow::Context& cc) override {
     ReleaseSession();
 
     api_ = detail::GetOrtApi();
     if (!api_) return cc.Fail("OnnxSegment: failed to initialize ONNX Runtime C API");
 
     const char* model_path = nullptr;
-    if (cc.RequireOption("model_path", &model_path) != LMFLOW_OK || !model_path ||
+    if (cc.RequireOption("model_path", &model_path) != LAMFLOW_OK || !model_path ||
         !*model_path) {
       return cc.Fail("OnnxSegment: required option 'model_path' is missing");
     }
@@ -299,20 +299,20 @@ class OnnxSegment final : public lmflow::Kernel {
         " output=" + selected_output_name_ +
         " mode=" + (output_mode_ == OutputMode::kArgmax ? "argmax" : "probability");
     cc.LogInfo(init_msg.c_str());
-    return lmflow::Status::Ok();
+    return lamflow::Status::Ok();
   }
 
-  lmflow::Status BeginRun(lmflow::Context& /*cc*/) override {
+  lamflow::Status BeginRun(lamflow::Context& /*cc*/) override {
     frames_inferred_.store(0, std::memory_order_relaxed);
     total_infer_us_.store(0, std::memory_order_relaxed);
-    return lmflow::Status::Ok();
+    return lamflow::Status::Ok();
   }
 
-  lmflow::Status Process(lmflow::Context& cc) override {
+  lamflow::Status Process(lamflow::Context& cc) override {
     if (!session_) return cc.Fail("OnnxSegment: session is not initialized");
 
-    lmflow::Packet packet = cc.TakeInput(0);
-    LMFlowBuffer buf{};
+    lamflow::Packet packet = cc.TakeInput(0);
+    LamFlowBuffer buf{};
     if (!packet.AsBuffer(&buf)) {
       return cc.Fail("OnnxSegment: input 0 is not a CPU Buffer");
     }
@@ -328,7 +328,7 @@ class OnnxSegment final : public lmflow::Kernel {
     int orig_w = 0;
     bool input_was_hwc_image = false;
 
-    if (buf.ndim == 3 && buf.dtype == LMFLOW_DTYPE_U8 &&
+    if (buf.ndim == 3 && buf.dtype == LAMFLOW_DTYPE_U8 &&
         (buf.shape[2] == 3 || buf.shape[2] == 4)) {
       input_was_hwc_image = true;
       orig_h = static_cast<int>(buf.shape[0]);
@@ -352,7 +352,7 @@ class OnnxSegment final : public lmflow::Kernel {
         input_shape = {1, 3, dst_h, dst_w};
         PrepareImageTensor(buf, orig_h, orig_w, dst_h, dst_w, false, &f32_tensor);
       }
-    } else if ((buf.dtype == LMFLOW_DTYPE_F32 || buf.dtype == LMFLOW_DTYPE_F16) &&
+    } else if ((buf.dtype == LAMFLOW_DTYPE_F32 || buf.dtype == LAMFLOW_DTYPE_F16) &&
                (buf.ndim == 4 || buf.ndim == 3)) {
       if (!ExtractPreprocessedFloatTensor(buf, &input_shape, &f32_tensor, &orig_h, &orig_w)) {
         return cc.Fail("OnnxSegment: invalid F32/F16 tensor shape or layout for model input");
@@ -409,7 +409,7 @@ class OnnxSegment final : public lmflow::Kernel {
         std::chrono::duration_cast<std::chrono::microseconds>(t1 - t0).count();
     const double infer_ms = static_cast<double>(infer_us) / 1000.0;
 
-    lmflow::Packet out_pkt;
+    lamflow::Packet out_pkt;
     int out_h = 0;
     int out_w = 0;
     double fg_ratio = 0.0;
@@ -459,16 +459,16 @@ class OnnxSegment final : public lmflow::Kernel {
 
       const int64_t out_shape[2] = {out_h, out_w};
       if (output_dtype_ == OutputDtype::kI32) {
-        lmflow::Mat m = lmflow::Mat::New(2, out_shape, LMFLOW_DTYPE_I32);
+        lamflow::Mat m = lamflow::Mat::New(2, out_shape, LAMFLOW_DTYPE_I32);
         {
-          lmflow::MutableMatView mv = m.MutableView();
+          lamflow::MutableMatView mv = m.MutableView();
           std::memcpy(mv.data(), final_ids.data(), total_px * sizeof(int32_t));
         }
         out_pkt = m.ToPacket();
       } else {
-        lmflow::Mat m = lmflow::Mat::New(2, out_shape, LMFLOW_DTYPE_U8);
+        lamflow::Mat m = lamflow::Mat::New(2, out_shape, LAMFLOW_DTYPE_U8);
         {
-          lmflow::MutableMatView mv = m.MutableView();
+          lamflow::MutableMatView mv = m.MutableView();
           auto* dst = static_cast<uint8_t*>(mv.data());
           for (size_t i = 0; i < total_px; ++i) {
             dst[i] = static_cast<uint8_t>(std::max<int32_t>(0, std::min<int32_t>(255, final_ids[i])));
@@ -511,16 +511,16 @@ class OnnxSegment final : public lmflow::Kernel {
 
       const int64_t out_shape[2] = {out_h, out_w};
       if (output_dtype_ == OutputDtype::kF32) {
-        lmflow::Mat m = lmflow::Mat::New(2, out_shape, LMFLOW_DTYPE_F32);
+        lamflow::Mat m = lamflow::Mat::New(2, out_shape, LAMFLOW_DTYPE_F32);
         {
-          lmflow::MutableMatView mv = m.MutableView();
+          lamflow::MutableMatView mv = m.MutableView();
           std::memcpy(mv.data(), final_mask.data(), total_px * sizeof(float));
         }
         out_pkt = m.ToPacket();
       } else {
-        lmflow::Mat m = lmflow::Mat::New(2, out_shape, LMFLOW_DTYPE_U8);
+        lamflow::Mat m = lamflow::Mat::New(2, out_shape, LAMFLOW_DTYPE_U8);
         {
-          lmflow::MutableMatView mv = m.MutableView();
+          lamflow::MutableMatView mv = m.MutableView();
           auto* dst = static_cast<uint8_t*>(mv.data());
           for (size_t i = 0; i < total_px; ++i) {
             dst[i] = static_cast<uint8_t>(std::lround(final_mask[i] * 255.0f));
@@ -531,24 +531,24 @@ class OnnxSegment final : public lmflow::Kernel {
     }
 
     detail::ForwardPacketMetadata(packet, out_pkt);
-    if (out_pkt.SetMetadata("inference_ms", infer_ms) != LMFLOW_OK ||
-        out_pkt.SetMetadata("execution_provider", active_provider_.c_str()) != LMFLOW_OK ||
+    if (out_pkt.SetMetadata("inference_ms", infer_ms) != LAMFLOW_OK ||
+        out_pkt.SetMetadata("execution_provider", active_provider_.c_str()) != LAMFLOW_OK ||
         out_pkt.SetMetadata("output_mode",
                             output_mode_ == OutputMode::kArgmax ? "argmax" : "probability") !=
-            LMFLOW_OK ||
-        out_pkt.SetMetadata("num_classes", static_cast<int64_t>(num_classes)) != LMFLOW_OK ||
-        out_pkt.SetMetadata("mask_mean", mask_mean) != LMFLOW_OK ||
-        out_pkt.SetMetadata("mask_min", min_v) != LMFLOW_OK ||
-        out_pkt.SetMetadata("mask_max", max_v) != LMFLOW_OK ||
-        out_pkt.SetMetadata("foreground_ratio", fg_ratio) != LMFLOW_OK ||
+            LAMFLOW_OK ||
+        out_pkt.SetMetadata("num_classes", static_cast<int64_t>(num_classes)) != LAMFLOW_OK ||
+        out_pkt.SetMetadata("mask_mean", mask_mean) != LAMFLOW_OK ||
+        out_pkt.SetMetadata("mask_min", min_v) != LAMFLOW_OK ||
+        out_pkt.SetMetadata("mask_max", max_v) != LAMFLOW_OK ||
+        out_pkt.SetMetadata("foreground_ratio", fg_ratio) != LAMFLOW_OK ||
         out_pkt.SetMetadata("model_input_width",
                             static_cast<int64_t>(input_is_nhwc_ ? input_shape[2] : input_shape[3])) !=
-            LMFLOW_OK ||
+            LAMFLOW_OK ||
         out_pkt.SetMetadata("model_input_height",
                             static_cast<int64_t>(input_is_nhwc_ ? input_shape[1] : input_shape[2])) !=
-            LMFLOW_OK ||
-        out_pkt.SetMetadata("output_width", static_cast<int64_t>(out_w)) != LMFLOW_OK ||
-        out_pkt.SetMetadata("output_height", static_cast<int64_t>(out_h)) != LMFLOW_OK) {
+            LAMFLOW_OK ||
+        out_pkt.SetMetadata("output_width", static_cast<int64_t>(out_w)) != LAMFLOW_OK ||
+        out_pkt.SetMetadata("output_height", static_cast<int64_t>(out_h)) != LAMFLOW_OK) {
       return cc.Fail("OnnxSegment: failed to attach segmentation metadata");
     }
 
@@ -557,10 +557,10 @@ class OnnxSegment final : public lmflow::Kernel {
     cc.CounterAdd("onnx.segment.frames_inferred", 1);
 
     cc.Emit(0, std::move(out_pkt).At(cc.InputTimestamp()));
-    return lmflow::Status::Ok();
+    return lamflow::Status::Ok();
   }
 
-  lmflow::Status EndRun(lmflow::Context& cc) override {
+  lamflow::Status EndRun(lamflow::Context& cc) override {
     const int64_t frames = frames_inferred_.load(std::memory_order_relaxed);
     const int64_t total_us = total_infer_us_.load(std::memory_order_relaxed);
     const double avg_ms = frames > 0 ? (static_cast<double>(total_us) / 1000.0 / frames) : 0.0;
@@ -570,12 +570,12 @@ class OnnxSegment final : public lmflow::Kernel {
        << ", provider=" << active_provider_
        << ", avg_infer_ms=" << avg_ms;
     cc.LogInfo(os.str().c_str());
-    return lmflow::Status::Ok();
+    return lamflow::Status::Ok();
   }
 
-  lmflow::Status Shutdown(lmflow::Context& /*cc*/) override {
+  lamflow::Status Shutdown(lamflow::Context& /*cc*/) override {
     ReleaseSession();
-    return lmflow::Status::Ok();
+    return lamflow::Status::Ok();
   }
 
  private:
@@ -702,7 +702,7 @@ class OnnxSegment final : public lmflow::Kernel {
     return true;
   }
 
-  void PrepareImageTensor(const LMFlowBuffer& buf, int src_h, int src_w,
+  void PrepareImageTensor(const LamFlowBuffer& buf, int src_h, int src_w,
                           int dst_h, int dst_w, bool nhwc,
                           std::vector<float>* out) const {
     const auto* base = static_cast<const uint8_t*>(buf.data);
@@ -765,7 +765,7 @@ class OnnxSegment final : public lmflow::Kernel {
   }
 
   static float ReadFloatElement(const uint8_t* ptr, int32_t dtype) {
-    if (dtype == LMFLOW_DTYPE_F32) {
+    if (dtype == LAMFLOW_DTYPE_F32) {
       float v = 0.0f;
       std::memcpy(&v, ptr, sizeof(float));
       return v;
@@ -775,7 +775,7 @@ class OnnxSegment final : public lmflow::Kernel {
     return detail::Float16BitsToFloat32(bits);
   }
 
-  bool ExtractPreprocessedFloatTensor(const LMFlowBuffer& buf,
+  bool ExtractPreprocessedFloatTensor(const LamFlowBuffer& buf,
                                       std::vector<int64_t>* input_shape,
                                       std::vector<float>* f32_tensor,
                                       int* out_h, int* out_w) const {
@@ -1181,6 +1181,6 @@ class OnnxSegment final : public lmflow::Kernel {
   std::atomic<int64_t> total_infer_us_{0};
 };
 
-}  // namespace lmflow_onnx
+}  // namespace lamflow_onnx
 
-#endif  // LMFLOW_ONNX_SEGMENT_HPP_
+#endif  // LAMFLOW_ONNX_SEGMENT_HPP_

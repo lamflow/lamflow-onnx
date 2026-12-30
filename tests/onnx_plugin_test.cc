@@ -8,8 +8,8 @@
 #include <optional>
 #include <string>
 
-#include <lmflow/flow.hpp>
-#include <lmflow/mat.hpp>
+#include <lamflow/flow.hpp>
+#include <lamflow/mat.hpp>
 
 #include "onnx_detect.hpp"
 #include "onnx_draw_boxes.hpp"
@@ -17,13 +17,13 @@
 #include "onnx_json_sink.hpp"
 #include "onnx_segment.hpp"
 
-namespace lmflow_onnx {
-LMFLOW_REGISTER_KERNEL(OnnxDetect);
-LMFLOW_REGISTER_KERNEL(OnnxDrawBoxes);
-LMFLOW_REGISTER_KERNEL(OnnxInfer);
-LMFLOW_REGISTER_KERNEL(OnnxJsonSink);
-LMFLOW_REGISTER_KERNEL(OnnxSegment);
-}  // namespace lmflow_onnx
+namespace lamflow_onnx {
+LAMFLOW_REGISTER_KERNEL(OnnxDetect);
+LAMFLOW_REGISTER_KERNEL(OnnxDrawBoxes);
+LAMFLOW_REGISTER_KERNEL(OnnxInfer);
+LAMFLOW_REGISTER_KERNEL(OnnxJsonSink);
+LAMFLOW_REGISTER_KERNEL(OnnxSegment);
+}  // namespace lamflow_onnx
 
 #define CHECK(cond)                                                            \
   do {                                                                         \
@@ -36,12 +36,12 @@ LMFLOW_REGISTER_KERNEL(OnnxSegment);
 
 namespace {
 
-lmflow::Packet MakeRgbFrame(int h, int w, uint8_t bg, bool with_box,
+lamflow::Packet MakeRgbFrame(int h, int w, uint8_t bg, bool with_box,
                             uint8_t br, uint8_t bg_c, uint8_t bb) {
   const int64_t shape[3] = {h, w, 3};
-  lmflow::Mat mat = lmflow::Mat::New(3, shape, LMFLOW_DTYPE_U8);
+  lamflow::Mat mat = lamflow::Mat::New(3, shape, LAMFLOW_DTYPE_U8);
   {
-    lmflow::MutableMatView v = mat.MutableView();
+    lamflow::MutableMatView v = mat.MutableView();
     auto* data = static_cast<uint8_t*>(v.data());
     std::memset(data, bg, static_cast<size_t>(h) * static_cast<size_t>(w) * 3);
     if (with_box) {
@@ -59,7 +59,7 @@ lmflow::Packet MakeRgbFrame(int h, int w, uint8_t bg, bool with_box,
 }
 
 void TestDetectLifecycleAndConfidenceTiers(const std::string& model_path) {
-  lmflow::KernelRunner runner("OnnxDetect", 1, 1);
+  lamflow::KernelRunner runner("OnnxDetect", 1, 1);
   const std::string opts =
       std::string(R"({"model_path":")") + model_path +
       R"(","conf_threshold":0.25,"iou_threshold":0.45,"intra_op_threads":1,"fail_on_corrupt_frame":true})";
@@ -124,16 +124,16 @@ void TestDetectLifecycleAndConfidenceTiers(const std::string& model_path) {
 }
 
 void TestDrawBoxesAndJsonSink(const std::filesystem::path& tmp_dir) {
-  lmflow::Packet frame = MakeRgbFrame(64, 64, 20, false, 0, 0, 0);
-  CHECK(frame.SetMetadata("confidence", 0.91) == LMFLOW_OK);
-  CHECK(frame.SetMetadata("category", "person") == LMFLOW_OK);
-  CHECK(frame.SetMetadata("num_detections", int64_t{1}) == LMFLOW_OK);
-  CHECK(frame.SetMetadata("inference_ms", 1.25) == LMFLOW_OK);
+  lamflow::Packet frame = MakeRgbFrame(64, 64, 20, false, 0, 0, 0);
+  CHECK(frame.SetMetadata("confidence", 0.91) == LAMFLOW_OK);
+  CHECK(frame.SetMetadata("category", "person") == LAMFLOW_OK);
+  CHECK(frame.SetMetadata("num_detections", int64_t{1}) == LAMFLOW_OK);
+  CHECK(frame.SetMetadata("inference_ms", 1.25) == LAMFLOW_OK);
   CHECK(frame.SetMetadata("detections_json",
                            R"([{"x1":0.25,"y1":0.25,"x2":0.75,"y2":0.75,"score":0.91,"class_id":0,"label":"person"}])") ==
-         LMFLOW_OK);
+         LAMFLOW_OK);
 
-  lmflow::KernelRunner draw("OnnxDrawBoxes", 1, 1);
+  lamflow::KernelRunner draw("OnnxDrawBoxes", 1, 1);
   CHECK(draw.set_options_json(R"({"color_r":10,"color_g":240,"color_b":50,"thickness":2})").ok());
   CHECK(draw.initialize().ok());
   CHECK(draw.begin_run().ok());
@@ -145,7 +145,7 @@ void TestDrawBoxesAndJsonSink(const std::filesystem::path& tmp_dir) {
   CHECK(drawn->Metadata("confidence", &conf) && std::fabs(conf - 0.91) < 1e-6);
 
   // Check painted border pixel at (x1, y1) = (15, 15).
-  LMFlowBuffer buf{};
+  LamFlowBuffer buf{};
   CHECK(drawn->AsBuffer(&buf));
   const auto* px = static_cast<const uint8_t*>(buf.data) + 15 * buf.strides[0] + 15 * buf.strides[1];
   CHECK(px[0] == 10 && px[1] == 240 && px[2] == 50);
@@ -154,7 +154,7 @@ void TestDrawBoxesAndJsonSink(const std::filesystem::path& tmp_dir) {
 
   // Feed annotated packet into OnnxJsonSink.
   const std::filesystem::path jsonl = tmp_dir / "sink_test.jsonl";
-  lmflow::KernelRunner sink("OnnxJsonSink", 1, 0);
+  lamflow::KernelRunner sink("OnnxJsonSink", 1, 0);
   const std::string sopts =
       std::string(R"({"branch":"high_conf","output_path":")") + jsonl.generic_string() + R"("})";
   CHECK(sink.set_options_json(sopts.c_str()).ok());
@@ -172,11 +172,11 @@ void TestDrawBoxesAndJsonSink(const std::filesystem::path& tmp_dir) {
   CHECK(line.find("\"category\":\"person\"") != std::string::npos);
 }
 
-#if LMFLOW_ONNX_HAS_GPU_BUFFER
+#if LAMFLOW_ONNX_HAS_GPU_BUFFER
 void TestGpuBufferZeroCopyInference(const std::string& model_path,
                                     const std::filesystem::path& tmp_dir) {
-  lmflow::gpu::RegisterType();
-  lmflow::KernelRunner runner("OnnxDetect", 1, 1);
+  lamflow::gpu::RegisterType();
+  lamflow::KernelRunner runner("OnnxDetect", 1, 1);
   const std::string opts =
       std::string(R"({"model_path":")") + model_path +
       R"(","conf_threshold":0.25,"iou_threshold":0.45,"intra_op_threads":1,"fail_on_corrupt_frame":true})";
@@ -208,43 +208,43 @@ void TestGpuBufferZeroCopyInference(const std::string& model_path,
       gpu_tensor->nchw[2 * plane + off] = b;
     }
   }
-  LMFlowGpuBuffer tdesc = lmflow::gpu::MakeDescriptor();
-  tdesc.handle_kind = LMFLOW_GPU_HANDLE_HOST_BUFFER;
-  tdesc.memory_space = LMFLOW_GPU_MEMORY_UNIFIED;
-  tdesc.format = LMFLOW_GPU_FORMAT_TENSOR;
+  LamFlowGpuBuffer tdesc = lamflow::gpu::MakeDescriptor();
+  tdesc.handle_kind = LAMFLOW_GPU_HANDLE_HOST_BUFFER;
+  tdesc.memory_space = LAMFLOW_GPU_MEMORY_UNIFIED;
+  tdesc.format = LAMFLOW_GPU_FORMAT_TENSOR;
   tdesc.width = kW;
   tdesc.height = kH;
   tdesc.channels = 3;
   const int64_t tshape[4] = {1, 3, kH, kW};
-  lmflow::gpu::SetTensorShape(tdesc, 4, tshape, LMFLOW_DTYPE_F32,
-                              LMFLOW_GPU_LAYOUT_NCHW);
+  lamflow::gpu::SetTensorShape(tdesc, 4, tshape, LAMFLOW_DTYPE_F32,
+                              LAMFLOW_GPU_LAYOUT_NCHW);
   tdesc.handle.host_buffer.ptr = gpu_tensor->nchw.data();
   tdesc.handle.host_buffer.size = tdesc.byte_size;
   tdesc.owner_ctx = gpu_tensor.get();
-  tdesc.sync.kind = LMFLOW_GPU_SYNC_CALLBACK;
+  tdesc.sync.kind = LAMFLOW_GPU_SYNC_CALLBACK;
   tdesc.sync.sync_ctx = gpu_tensor.get();
   tdesc.sync.wait_fn = [](void* ctx, uint64_t) -> int {
     static_cast<MockGpuTensor*>(ctx)->sync_waits += 1;
-    return LMFLOW_OK;
+    return LAMFLOW_OK;
   };
   tdesc.host_map = [](void* ctx, void** p, size_t* n) -> int {
     auto* o = static_cast<MockGpuTensor*>(ctx);
     o->maps += 1;
     *p = o->nchw.data();
     *n = o->nchw.size() * sizeof(float);
-    return LMFLOW_OK;
+    return LAMFLOW_OK;
   };
   tdesc.host_unmap = [](void* ctx, void*) {
     auto* o = static_cast<MockGpuTensor*>(ctx);
     o->unmaps += 1;
   };
 
-  CHECK(runner.add_input(0, lmflow::gpu::MakePacket(tdesc, gpu_tensor)).ok());
+  CHECK(runner.add_input(0, lamflow::gpu::MakePacket(tdesc, gpu_tensor)).ok());
   CHECK(runner.process(100).ok());
   auto out_t = runner.try_next(0);
   CHECK(out_t.has_value());
   CHECK(gpu_tensor->sync_waits == 1 && gpu_tensor->maps == 1 && gpu_tensor->unmaps == 1);
-  CHECK(lmflow::gpu::TryGet(*out_t) != nullptr);
+  CHECK(lamflow::gpu::TryGet(*out_t) != nullptr);
   double conf_t = 0.0;
   const char* cat_t = nullptr;
   const char* src_t = nullptr;
@@ -255,7 +255,7 @@ void TestGpuBufferZeroCopyInference(const std::string& model_path,
   const std::string src_t_str(src_t);
 
   const std::filesystem::path gpu_jsonl = tmp_dir / "gpu_sink_test.jsonl";
-  lmflow::KernelRunner sink("OnnxJsonSink", 1, 0);
+  lamflow::KernelRunner sink("OnnxJsonSink", 1, 0);
   const std::string sopts =
       std::string(R"({"branch":"gpu_zero_copy","output_path":")") +
       gpu_jsonl.generic_string() + R"("})";
@@ -280,11 +280,11 @@ void TestGpuBufferZeroCopyInference(const std::string& model_path,
       px[2] = 172;
     }
   }
-  LMFlowGpuBuffer idesc = lmflow::gpu::MakeDescriptor();
-  idesc.handle_kind = LMFLOW_GPU_HANDLE_HOST_BUFFER;
-  idesc.memory_space = LMFLOW_GPU_MEMORY_HOST_PINNED;
-  idesc.format = LMFLOW_GPU_FORMAT_RGB8;
-  idesc.dtype = LMFLOW_DTYPE_U8;
+  LamFlowGpuBuffer idesc = lamflow::gpu::MakeDescriptor();
+  idesc.handle_kind = LAMFLOW_GPU_HANDLE_HOST_BUFFER;
+  idesc.memory_space = LAMFLOW_GPU_MEMORY_HOST_PINNED;
+  idesc.format = LAMFLOW_GPU_FORMAT_RGB8;
+  idesc.dtype = LAMFLOW_DTYPE_U8;
   idesc.width = kW;
   idesc.height = kH;
   idesc.channels = 3;
@@ -295,7 +295,7 @@ void TestGpuBufferZeroCopyInference(const std::string& model_path,
   idesc.host_ptr = raw_rgb->data();
   idesc.handle.host_buffer.ptr = raw_rgb->data();
   idesc.handle.host_buffer.size = raw_rgb->size();
-  CHECK(runner.add_input(0, lmflow::gpu::MakePacket(idesc, raw_rgb)).ok());
+  CHECK(runner.add_input(0, lamflow::gpu::MakePacket(idesc, raw_rgb)).ok());
   CHECK(runner.process(101).ok());
   auto out_i = runner.try_next(0);
   CHECK(out_i.has_value());
@@ -310,10 +310,10 @@ void TestGpuBufferZeroCopyInference(const std::string& model_path,
   CHECK(runner.end_run().ok());
   CHECK(runner.shutdown().ok());
 
-  // Also verify OnnxInfer zero-copy LMFlowGpuBuffer tensor input + sync/map/unmap lifecycle.
+  // Also verify OnnxInfer zero-copy LamFlowGpuBuffer tensor input + sync/map/unmap lifecycle.
   {
     const std::string multi_io = (tmp_dir / "tiny_multi_io.onnx").generic_string();
-    lmflow::KernelRunner infer("OnnxInfer", 2, 2);
+    lamflow::KernelRunner infer("OnnxInfer", 2, 2);
     const std::string iopts = std::string(R"({"model_path":")") + multi_io + R"("})";
     CHECK(infer.set_options_json(iopts.c_str()).ok());
     CHECK(infer.initialize().ok());
@@ -321,39 +321,39 @@ void TestGpuBufferZeroCopyInference(const std::string& model_path,
 
     auto gpu_a = std::make_shared<MockGpuTensor>();
     gpu_a->nchw = {10.0f, 20.0f, 30.0f, 40.0f};
-    LMFlowGpuBuffer adesc = lmflow::gpu::MakeDescriptor();
-    adesc.handle_kind = LMFLOW_GPU_HANDLE_HOST_BUFFER;
-    adesc.memory_space = LMFLOW_GPU_MEMORY_UNIFIED;
-    adesc.format = LMFLOW_GPU_FORMAT_TENSOR;
+    LamFlowGpuBuffer adesc = lamflow::gpu::MakeDescriptor();
+    adesc.handle_kind = LAMFLOW_GPU_HANDLE_HOST_BUFFER;
+    adesc.memory_space = LAMFLOW_GPU_MEMORY_UNIFIED;
+    adesc.format = LAMFLOW_GPU_FORMAT_TENSOR;
     const int64_t ashape[2] = {1, 4};
-    lmflow::gpu::SetTensorShape(adesc, 2, ashape, LMFLOW_DTYPE_F32, LMFLOW_GPU_LAYOUT_UNKNOWN);
+    lamflow::gpu::SetTensorShape(adesc, 2, ashape, LAMFLOW_DTYPE_F32, LAMFLOW_GPU_LAYOUT_UNKNOWN);
     adesc.handle.host_buffer.ptr = gpu_a->nchw.data();
     adesc.handle.host_buffer.size = adesc.byte_size;
     adesc.owner_ctx = gpu_a.get();
-    adesc.sync.kind = LMFLOW_GPU_SYNC_CALLBACK;
+    adesc.sync.kind = LAMFLOW_GPU_SYNC_CALLBACK;
     adesc.sync.sync_ctx = gpu_a.get();
     adesc.sync.wait_fn = [](void* ctx, uint64_t) -> int {
       static_cast<MockGpuTensor*>(ctx)->sync_waits += 1;
-      return LMFLOW_OK;
+      return LAMFLOW_OK;
     };
     adesc.host_map = [](void* ctx, void** p, size_t* n) -> int {
       auto* o = static_cast<MockGpuTensor*>(ctx);
       o->maps += 1;
       *p = o->nchw.data();
       *n = o->nchw.size() * sizeof(float);
-      return LMFLOW_OK;
+      return LAMFLOW_OK;
     };
     adesc.host_unmap = [](void* ctx, void*) {
       static_cast<MockGpuTensor*>(ctx)->unmaps += 1;
     };
 
     const int64_t bshape[2] = {1, 4};
-    LMFlowBuffer bb{};
-    auto bpkt = lmflow::Packet::NewBufferUninitialized(2, bshape, LMFLOW_DTYPE_F32, &bb);
+    LamFlowBuffer bb{};
+    auto bpkt = lamflow::Packet::NewBufferUninitialized(2, bshape, LAMFLOW_DTYPE_F32, &bb);
     const float bvals[4] = {1.0f, 2.0f, 3.0f, 4.0f};
     std::memcpy(bb.data, bvals, sizeof(bvals));
 
-    CHECK(infer.add_input(0, lmflow::gpu::MakePacket(adesc, gpu_a)).ok());
+    CHECK(infer.add_input(0, lamflow::gpu::MakePacket(adesc, gpu_a)).ok());
     CHECK(infer.add_input(1, std::move(bpkt)).ok());
     CHECK(infer.process(102).ok());
     CHECK(gpu_a->sync_waits == 1 && gpu_a->maps == 1 && gpu_a->unmaps == 1);
@@ -361,7 +361,7 @@ void TestGpuBufferZeroCopyInference(const std::string& model_path,
     auto out_sum = infer.try_next(0);
     auto out_diff = infer.try_next(1);
     CHECK(out_sum.has_value() && out_diff.has_value());
-    LMFlowBuffer sb{}, db{};
+    LamFlowBuffer sb{}, db{};
     CHECK(out_sum->AsBuffer(&sb) && out_diff->AsBuffer(&db));
     const auto* sp = static_cast<const float*>(sb.data);
     const auto* dp = static_cast<const float*>(db.data);
@@ -380,11 +380,11 @@ void TestGpuBufferZeroCopyInference(const std::string& model_path,
 
 }  // namespace
 
-lmflow::Packet MakeWarmForegroundImage(int h, int w, int channels) {
+lamflow::Packet MakeWarmForegroundImage(int h, int w, int channels) {
   const int64_t shape[3] = {h, w, channels};
-  lmflow::Mat mat = lmflow::Mat::New(3, shape, LMFLOW_DTYPE_U8);
+  lamflow::Mat mat = lamflow::Mat::New(3, shape, LAMFLOW_DTYPE_U8);
   {
-    lmflow::MutableMatView v = mat.MutableView();
+    lamflow::MutableMatView v = mat.MutableView();
     auto* data = static_cast<uint8_t*>(v.data());
     for (int y = 0; y < h; ++y) {
       for (int x = 0; x < w; ++x) {
@@ -404,19 +404,19 @@ lmflow::Packet MakeWarmForegroundImage(int h, int w, int channels) {
 void TestSegmentLifecycleAndPreprocessedTensor(const std::string& matting_model_path) {
   // 1. Fail-fast option validation.
   {
-    lmflow::KernelRunner bad("OnnxSegment", 1, 1);
+    lamflow::KernelRunner bad("OnnxSegment", 1, 1);
     CHECK(bad.set_options_json(R"({})").ok());
     CHECK(!bad.initialize().ok());
   }
   {
-    lmflow::KernelRunner bad("OnnxSegment", 1, 1);
+    lamflow::KernelRunner bad("OnnxSegment", 1, 1);
     const std::string opts = std::string(R"({"model_path":")") + matting_model_path +
                              R"(","std":[0.0,1.0,1.0]})";
     CHECK(bad.set_options_json(opts.c_str()).ok());
     CHECK(!bad.initialize().ok());
   }
   {
-    lmflow::KernelRunner bad("OnnxSegment", 1, 1);
+    lamflow::KernelRunner bad("OnnxSegment", 1, 1);
     const std::string opts = std::string(R"({"model_path":")") + matting_model_path +
                              R"(","activation":"invalid_act"})";
     CHECK(bad.set_options_json(opts.c_str()).ok());
@@ -425,7 +425,7 @@ void TestSegmentLifecycleAndPreprocessedTensor(const std::string& matting_model_
 
   // 2. Direct RGB + RGBA HWC U8 image input with resize-back to 120x160 + multi-run reuse.
   {
-    lmflow::KernelRunner runner("OnnxSegment", 1, 1);
+    lamflow::KernelRunner runner("OnnxSegment", 1, 1);
     const std::string opts =
         std::string(R"({"model_path":")") + matting_model_path +
         R"(","mean":[0.0,0.0,0.0],"std":[1.0,1.0,1.0],"normalize_minmax":true,"fail_on_corrupt_frame":true})";
@@ -433,16 +433,16 @@ void TestSegmentLifecycleAndPreprocessedTensor(const std::string& matting_model_
     CHECK(runner.initialize().ok());
     CHECK(runner.begin_run().ok());
 
-    lmflow::Packet rgb = MakeWarmForegroundImage(120, 160, 3);
-    CHECK(rgb.SetMetadata("frame_index", int64_t{42}) == LMFLOW_OK);
+    lamflow::Packet rgb = MakeWarmForegroundImage(120, 160, 3);
+    CHECK(rgb.SetMetadata("frame_index", int64_t{42}) == LAMFLOW_OK);
     CHECK(runner.add_input(0, std::move(rgb)).ok());
     CHECK(runner.process(0).ok());
 
     auto out = runner.try_next(0);
     CHECK(out.has_value());
-    LMFlowBuffer buf{};
+    LamFlowBuffer buf{};
     CHECK(out->AsBuffer(&buf));
-    CHECK(buf.ndim == 2 && buf.dtype == LMFLOW_DTYPE_U8);
+    CHECK(buf.ndim == 2 && buf.dtype == LAMFLOW_DTYPE_U8);
     CHECK(buf.shape[0] == 120 && buf.shape[1] == 160);
     const auto* m = static_cast<const uint8_t*>(buf.data);
     // Center pixel is warm foreground; corner pixel is cool background.
@@ -463,7 +463,7 @@ void TestSegmentLifecycleAndPreprocessedTensor(const std::string& matting_model_
     CHECK(runner.process(1).ok());
     auto out_rgba = runner.try_next(0);
     CHECK(out_rgba.has_value());
-    LMFlowBuffer rgba_buf{};
+    LamFlowBuffer rgba_buf{};
     CHECK(out_rgba->AsBuffer(&rgba_buf));
     CHECK(rgba_buf.ndim == 2 && rgba_buf.shape[0] == 96 && rgba_buf.shape[1] == 128);
     const auto* m2 = static_cast<const uint8_t*>(rgba_buf.data);
@@ -486,7 +486,7 @@ void TestSegmentLifecycleAndPreprocessedTensor(const std::string& matting_model_
 
   // 3. Pre-normalized 4D F32 NCHW tensor input (ImageToTensor output format) + F32 mask output.
   {
-    lmflow::KernelRunner runner("OnnxSegment", 1, 1);
+    lamflow::KernelRunner runner("OnnxSegment", 1, 1);
     const std::string opts =
         std::string(R"({"model_path":")") + matting_model_path +
         R"(","output_dtype":"f32","resize_to_input":false})";
@@ -495,9 +495,9 @@ void TestSegmentLifecycleAndPreprocessedTensor(const std::string& matting_model_
     CHECK(runner.begin_run().ok());
 
     const int64_t tshape[4] = {1, 3, 64, 64};
-    LMFlowBuffer tb{};
-    lmflow::Packet tensor_pkt =
-        lmflow::Packet::Adopt(lmflow_packet_new_buffer(4, tshape, LMFLOW_DTYPE_F32, 0, &tb));
+    LamFlowBuffer tb{};
+    lamflow::Packet tensor_pkt =
+        lamflow::Packet::Adopt(lamflow_packet_new_buffer(4, tshape, LAMFLOW_DTYPE_F32, 0, &tb));
     CHECK(tb.data != nullptr && tensor_pkt.AsBuffer(&tb));
     {
       auto* d = static_cast<float*>(tb.data);
@@ -516,9 +516,9 @@ void TestSegmentLifecycleAndPreprocessedTensor(const std::string& matting_model_
     CHECK(runner.process(0).ok());
     auto out = runner.try_next(0);
     CHECK(out.has_value());
-    LMFlowBuffer buf{};
+    LamFlowBuffer buf{};
     CHECK(out->AsBuffer(&buf));
-    CHECK(buf.ndim == 2 && buf.dtype == LMFLOW_DTYPE_F32);
+    CHECK(buf.ndim == 2 && buf.dtype == LAMFLOW_DTYPE_F32);
     CHECK(buf.shape[0] == 64 && buf.shape[1] == 64);
     const auto* f = static_cast<const float*>(buf.data);
     CHECK(f[32 * 64 + 32] >= 0.90f);
@@ -530,11 +530,11 @@ void TestSegmentLifecycleAndPreprocessedTensor(const std::string& matting_model_
   std::cout << "  segment: RGB/RGBA/F32-tensor + validation + multi-run OK\n";
 }
 
-lmflow::Packet MakeRgbaColorFrame(int h, int w, uint8_t r, uint8_t g, uint8_t b, uint8_t a = 255) {
+lamflow::Packet MakeRgbaColorFrame(int h, int w, uint8_t r, uint8_t g, uint8_t b, uint8_t a = 255) {
   const int64_t shape[3] = {h, w, 4};
-  lmflow::Mat mat = lmflow::Mat::New(3, shape, LMFLOW_DTYPE_U8);
+  lamflow::Mat mat = lamflow::Mat::New(3, shape, LAMFLOW_DTYPE_U8);
   {
-    lmflow::MutableMatView mv = mat.MutableView();
+    lamflow::MutableMatView mv = mat.MutableView();
     auto* data = static_cast<uint8_t*>(mv.data());
     for (int y = 0; y < h; ++y) {
       for (int x = 0; x < w; ++x) {
@@ -550,11 +550,11 @@ lmflow::Packet MakeRgbaColorFrame(int h, int w, uint8_t r, uint8_t g, uint8_t b,
   return mat.ToPacket();
 }
 
-lmflow::Packet MakeMulticlassColorImage(int h, int w) {
+lamflow::Packet MakeMulticlassColorImage(int h, int w) {
   const int64_t shape[3] = {h, w, 3};
-  lmflow::Mat mat = lmflow::Mat::New(3, shape, LMFLOW_DTYPE_U8);
+  lamflow::Mat mat = lamflow::Mat::New(3, shape, LAMFLOW_DTYPE_U8);
   {
-    lmflow::MutableMatView mv = mat.MutableView();
+    lamflow::MutableMatView mv = mat.MutableView();
     auto* data = static_cast<uint8_t*>(mv.data());
     for (int y = 0; y < h; ++y) {
       for (int x = 0; x < w; ++x) {
@@ -577,11 +577,11 @@ lmflow::Packet MakeMulticlassColorImage(int h, int w) {
   return mat.ToPacket();
 }
 
-lmflow::Packet MakeF32Buffer(const std::vector<int64_t>& shape,
+lamflow::Packet MakeF32Buffer(const std::vector<int64_t>& shape,
                              const std::vector<float>& values) {
-  LMFlowBuffer buf{};
-  lmflow::Packet pkt = lmflow::Packet::NewBufferUninitialized(
-      static_cast<int32_t>(shape.size()), shape.data(), LMFLOW_DTYPE_F32, &buf);
+  LamFlowBuffer buf{};
+  lamflow::Packet pkt = lamflow::Packet::NewBufferUninitialized(
+      static_cast<int32_t>(shape.size()), shape.data(), LAMFLOW_DTYPE_F32, &buf);
   CHECK(!pkt.IsEmpty() && buf.data != nullptr);
   std::memcpy(buf.data, values.data(), values.size() * sizeof(float));
   return pkt;
@@ -590,7 +590,7 @@ lmflow::Packet MakeF32Buffer(const std::vector<int64_t>& shape,
 void TestExecutionProviders(const std::string& multi_io_path) {
   // 1. provider="auto" always succeeds (falls back to CPUExecutionProvider when no GPU EP).
   {
-    lmflow::KernelRunner runner("OnnxInfer", 2, 2);
+    lamflow::KernelRunner runner("OnnxInfer", 2, 2);
     const std::string opts =
         std::string(R"({"model_path":")") + multi_io_path +
         R"(","provider":"auto","graph_opt_level":"basic","provider_options":{"enable_mem_arena":true}})";
@@ -610,7 +610,7 @@ void TestExecutionProviders(const std::string& multi_io_path) {
 
   // 2. Fallback list "cuda,cpu" succeeds cleanly even on CPU-only builds.
   {
-    lmflow::KernelRunner runner("OnnxInfer", 2, 2);
+    lamflow::KernelRunner runner("OnnxInfer", 2, 2);
     const std::string opts =
         std::string(R"({"model_path":")") + multi_io_path + R"(","provider":"cuda,cpu"})";
     CHECK(runner.set_options_json(opts.c_str()).ok());
@@ -620,7 +620,7 @@ void TestExecutionProviders(const std::string& multi_io_path) {
 
   // 3. Single unavailable provider fails fast.
   {
-    lmflow::KernelRunner runner("OnnxInfer", 2, 2);
+    lamflow::KernelRunner runner("OnnxInfer", 2, 2);
     const std::string opts =
         std::string(R"({"model_path":")") + multi_io_path +
         R"(","provider":"nonexistent_ep_xyz"})";
@@ -630,7 +630,7 @@ void TestExecutionProviders(const std::string& multi_io_path) {
 
   // 4. Invalid graph_opt_level and negative device_id fail fast.
   {
-    lmflow::KernelRunner runner("OnnxInfer", 2, 2);
+    lamflow::KernelRunner runner("OnnxInfer", 2, 2);
     const std::string opts =
         std::string(R"({"model_path":")") + multi_io_path +
         R"(","graph_opt_level":"invalid_level"})";
@@ -638,7 +638,7 @@ void TestExecutionProviders(const std::string& multi_io_path) {
     CHECK(!runner.initialize().ok());
   }
   {
-    lmflow::KernelRunner runner("OnnxInfer", 2, 2);
+    lamflow::KernelRunner runner("OnnxInfer", 2, 2);
     const std::string opts =
         std::string(R"({"model_path":")") + multi_io_path + R"(","device_id":-1})";
     CHECK(runner.set_options_json(opts.c_str()).ok());
@@ -646,11 +646,11 @@ void TestExecutionProviders(const std::string& multi_io_path) {
   }
 
   // 5. If CUDA is not built into this ORT library, single provider="cuda" must fail fast.
-  const auto avail = lmflow_onnx::detail::GetAvailableProviders(lmflow_onnx::detail::GetOrtApi());
+  const auto avail = lamflow_onnx::detail::GetAvailableProviders(lamflow_onnx::detail::GetOrtApi());
   const bool has_cuda =
       std::find(avail.begin(), avail.end(), "CUDAExecutionProvider") != avail.end();
   if (!has_cuda) {
-    lmflow::KernelRunner runner("OnnxInfer", 2, 2);
+    lamflow::KernelRunner runner("OnnxInfer", 2, 2);
     const std::string opts =
         std::string(R"({"model_path":")") + multi_io_path + R"(","provider":"cuda"})";
     CHECK(runner.set_options_json(opts.c_str()).ok());
@@ -667,7 +667,7 @@ void TestOnnxInferMultiIOAndDtypes(const std::filesystem::path& asset_dir) {
 
   // 1. Multi-input / multi-output + dynamic batch (B=1, B=3) + strided non-contiguous input + metadata forwarding.
   {
-    lmflow::KernelRunner runner("OnnxInfer", 2, 2);
+    lamflow::KernelRunner runner("OnnxInfer", 2, 2);
     const std::string opts = std::string(R"({"model_path":")") + multi_io_path + R"("})";
     CHECK(runner.set_options_json(opts.c_str()).ok());
     CHECK(runner.initialize().ok());
@@ -675,7 +675,7 @@ void TestOnnxInferMultiIOAndDtypes(const std::filesystem::path& asset_dir) {
 
     // Batch 1 (contiguous zero-copy fast path)
     auto pa = MakeF32Buffer({1, 4}, {1.f, 2.f, 3.f, 4.f});
-    CHECK(pa.SetMetadata("trace_id", int64_t{99}) == LMFLOW_OK);
+    CHECK(pa.SetMetadata("trace_id", int64_t{99}) == LAMFLOW_OK);
     auto pb = MakeF32Buffer({1, 4}, {10.f, 20.f, 30.f, 40.f});
     CHECK(runner.add_input(0, std::move(pa)).ok());
     CHECK(runner.add_input(1, std::move(pb)).ok());
@@ -691,9 +691,9 @@ void TestOnnxInferMultiIOAndDtypes(const std::filesystem::path& asset_dir) {
     CHECK(out_sum->Metadata("onnx_output_name", &out0_name) && std::string(out0_name) == "sum");
     CHECK(out_diff->Metadata("onnx_output_name", &out1_name) && std::string(out1_name) == "scaled_diff");
 
-    LMFlowBuffer b0{}, b1{};
+    LamFlowBuffer b0{}, b1{};
     CHECK(out_sum->AsBuffer(&b0) && out_diff->AsBuffer(&b1));
-    CHECK(b0.ndim == 2 && b0.shape[0] == 1 && b0.shape[1] == 4 && b0.dtype == LMFLOW_DTYPE_F32);
+    CHECK(b0.ndim == 2 && b0.shape[0] == 1 && b0.shape[1] == 4 && b0.dtype == LAMFLOW_DTYPE_F32);
     const auto* s0 = static_cast<const float*>(b0.data);
     const auto* d0 = static_cast<const float*>(b1.data);
     CHECK(std::fabs(s0[0] - 11.f) < 1e-5f && std::fabs(s0[3] - 44.f) < 1e-5f);
@@ -721,16 +721,16 @@ void TestOnnxInferMultiIOAndDtypes(const std::filesystem::path& asset_dir) {
         10.f, 20.f, 30.f, 40.f, 999.f, 999.f, 999.f, 999.f,
         50.f, 60.f, 70.f, 80.f, 888.f, 888.f, 888.f, 888.f,
     });
-    LMFlowBuffer strided_desc{};
+    LamFlowBuffer strided_desc{};
     strided_desc.data = backing->data();
     strided_desc.ndim = 2;
     strided_desc.shape[0] = 2;
     strided_desc.shape[1] = 4;
     strided_desc.strides[0] = 8 * static_cast<int64_t>(sizeof(float));
     strided_desc.strides[1] = static_cast<int64_t>(sizeof(float));
-    strided_desc.dtype = LMFLOW_DTYPE_F32;
-    strided_desc.device = LMFLOW_DEVICE_CPU;
-    lmflow::Packet strided_a = lmflow::Packet::AdoptBuffer(
+    strided_desc.dtype = LAMFLOW_DTYPE_F32;
+    strided_desc.device = LAMFLOW_DEVICE_CPU;
+    lamflow::Packet strided_a = lamflow::Packet::AdoptBuffer(
         strided_desc,
         [](void* ctx) { delete static_cast<std::vector<float>*>(ctx); },
         backing);
@@ -751,7 +751,7 @@ void TestOnnxInferMultiIOAndDtypes(const std::filesystem::path& asset_dir) {
 
   // 2. Explicit input_names (swapped order) + subset output_names (1 of 2 outputs).
   {
-    lmflow::KernelRunner runner("OnnxInfer", 2, 1);
+    lamflow::KernelRunner runner("OnnxInfer", 2, 1);
     const std::string opts =
         std::string(R"({"model_path":")") + multi_io_path +
         R"(","input_names":["b","a"],"output_names":["scaled_diff"]})";
@@ -765,7 +765,7 @@ void TestOnnxInferMultiIOAndDtypes(const std::filesystem::path& asset_dir) {
     CHECK(runner.process(0).ok());
     auto out = runner.try_next(0);
     CHECK(out.has_value());
-    LMFlowBuffer b{};
+    LamFlowBuffer b{};
     CHECK(out->AsBuffer(&b));
     const auto* d = static_cast<const float*>(b.data);
     CHECK(std::fabs(d[0] - 18.f) < 1e-5f && std::fabs(d[3] - 72.f) < 1e-5f);
@@ -775,7 +775,7 @@ void TestOnnxInferMultiIOAndDtypes(const std::filesystem::path& asset_dir) {
 
   // 3. Explicit input_map / output_map by port index.
   {
-    lmflow::KernelRunner runner("OnnxInfer", 2, 1);
+    lamflow::KernelRunner runner("OnnxInfer", 2, 1);
     const std::string opts =
         std::string(R"({"model_path":")") + multi_io_path +
         R"(","input_map":{"0":"b","1":"a"},"output_map":{"0":"sum"}})";
@@ -787,7 +787,7 @@ void TestOnnxInferMultiIOAndDtypes(const std::filesystem::path& asset_dir) {
     CHECK(runner.process(0).ok());
     auto out = runner.try_next(0);
     CHECK(out.has_value());
-    LMFlowBuffer b{};
+    LamFlowBuffer b{};
     CHECK(out->AsBuffer(&b));
     const auto* d = static_cast<const float*>(b.data);
     CHECK(std::fabs(d[0] - 10.f) < 1e-5f && std::fabs(d[3] - 10.f) < 1e-5f);
@@ -795,18 +795,18 @@ void TestOnnxInferMultiIOAndDtypes(const std::filesystem::path& asset_dir) {
     CHECK(runner.shutdown().ok());
   }
 
-  // 4. INT64 + BOOL (LMFLOW_DTYPE_U8 <-> ONNX BOOL) round-trip.
+  // 4. INT64 + BOOL (LAMFLOW_DTYPE_U8 <-> ONNX BOOL) round-trip.
   {
-    lmflow::KernelRunner runner("OnnxInfer", 2, 2);
+    lamflow::KernelRunner runner("OnnxInfer", 2, 2);
     const std::string opts = std::string(R"({"model_path":")") + i64_bool_path + R"("})";
     CHECK(runner.set_options_json(opts.c_str()).ok());
     CHECK(runner.initialize().ok());
     CHECK(runner.begin_run().ok());
 
     const int64_t shape[2] = {2, 3};
-    LMFlowBuffer tok_buf{}, msk_buf{};
-    lmflow::Packet tok_pkt = lmflow::Packet::NewBufferUninitialized(2, shape, LMFLOW_DTYPE_I64, &tok_buf);
-    lmflow::Packet msk_pkt = lmflow::Packet::NewBufferUninitialized(2, shape, LMFLOW_DTYPE_U8, &msk_buf);
+    LamFlowBuffer tok_buf{}, msk_buf{};
+    lamflow::Packet tok_pkt = lamflow::Packet::NewBufferUninitialized(2, shape, LAMFLOW_DTYPE_I64, &tok_buf);
+    lamflow::Packet msk_pkt = lamflow::Packet::NewBufferUninitialized(2, shape, LAMFLOW_DTYPE_U8, &msk_buf);
     const int64_t tok_vals[6] = {-5, 0, 7, 12, -3, 9};
     const uint8_t msk_vals[6] = {1, 1, 1, 0, 1, 255};  // 255 normalized to true (1)
     std::memcpy(tok_buf.data, tok_vals, sizeof(tok_vals));
@@ -819,9 +819,9 @@ void TestOnnxInferMultiIOAndDtypes(const std::filesystem::path& asset_dir) {
     auto out_tok = runner.try_next(0);
     auto out_pos = runner.try_next(1);
     CHECK(out_tok.has_value() && out_pos.has_value());
-    LMFlowBuffer b_tok{}, b_pos{};
+    LamFlowBuffer b_tok{}, b_pos{};
     CHECK(out_tok->AsBuffer(&b_tok) && out_pos->AsBuffer(&b_pos));
-    CHECK(b_tok.dtype == LMFLOW_DTYPE_I64 && b_pos.dtype == LMFLOW_DTYPE_U8);
+    CHECK(b_tok.dtype == LAMFLOW_DTYPE_I64 && b_pos.dtype == LAMFLOW_DTYPE_U8);
     const auto* got_tok = static_cast<const int64_t*>(b_tok.data);
     const auto* got_pos = static_cast<const uint8_t*>(b_pos.data);
     const int64_t exp_tok[6] = {-5, 0, 7, 0, -3, 9};
@@ -834,9 +834,9 @@ void TestOnnxInferMultiIOAndDtypes(const std::filesystem::path& asset_dir) {
     CHECK(runner.shutdown().ok());
   }
 
-  // 5. FLOAT16 (LMFLOW_DTYPE_F16) + auto_batch=true ([3, 16, 16] -> [1, 3, 16, 16]).
+  // 5. FLOAT16 (LAMFLOW_DTYPE_F16) + auto_batch=true ([3, 16, 16] -> [1, 3, 16, 16]).
   {
-    lmflow::KernelRunner runner("OnnxInfer", 1, 1);
+    lamflow::KernelRunner runner("OnnxInfer", 1, 1);
     const std::string opts =
         std::string(R"({"model_path":")") + fp16_seg_path + R"(","auto_batch":true})";
     CHECK(runner.set_options_json(opts.c_str()).ok());
@@ -844,17 +844,17 @@ void TestOnnxInferMultiIOAndDtypes(const std::filesystem::path& asset_dir) {
     CHECK(runner.begin_run().ok());
 
     const int64_t shape[3] = {3, 16, 16};
-    LMFlowBuffer tb{};
-    lmflow::Packet f16_pkt = lmflow::Packet::NewBufferUninitialized(3, shape, LMFLOW_DTYPE_F16, &tb);
+    LamFlowBuffer tb{};
+    lamflow::Packet f16_pkt = lamflow::Packet::NewBufferUninitialized(3, shape, LAMFLOW_DTYPE_F16, &tb);
     auto* d = static_cast<uint16_t*>(tb.data);
     constexpr size_t plane = 16 * 16;
     for (int y = 0; y < 16; ++y) {
       for (int x = 0; x < 16; ++x) {
         const bool fg = (y >= 4 && y < 12 && x >= 4 && x < 12);
         const size_t idx = static_cast<size_t>(y) * 16 + static_cast<size_t>(x);
-        d[idx] = lmflow_onnx::detail::Float32ToFloat16Bits(fg ? 0.92f : 0.10f);
-        d[plane + idx] = lmflow_onnx::detail::Float32ToFloat16Bits(fg ? 0.70f : 0.16f);
-        d[2 * plane + idx] = lmflow_onnx::detail::Float32ToFloat16Bits(fg ? 0.45f : 0.35f);
+        d[idx] = lamflow_onnx::detail::Float32ToFloat16Bits(fg ? 0.92f : 0.10f);
+        d[plane + idx] = lamflow_onnx::detail::Float32ToFloat16Bits(fg ? 0.70f : 0.16f);
+        d[2 * plane + idx] = lamflow_onnx::detail::Float32ToFloat16Bits(fg ? 0.45f : 0.35f);
       }
     }
     CHECK(runner.add_input(0, std::move(f16_pkt)).ok());
@@ -862,13 +862,13 @@ void TestOnnxInferMultiIOAndDtypes(const std::filesystem::path& asset_dir) {
 
     auto out = runner.try_next(0);
     CHECK(out.has_value());
-    LMFlowBuffer ob{};
+    LamFlowBuffer ob{};
     CHECK(out->AsBuffer(&ob));
-    CHECK(ob.ndim == 4 && ob.dtype == LMFLOW_DTYPE_F16);
+    CHECK(ob.ndim == 4 && ob.dtype == LAMFLOW_DTYPE_F16);
     CHECK(ob.shape[0] == 1 && ob.shape[1] == 1 && ob.shape[2] == 16 && ob.shape[3] == 16);
     const auto* out16 = static_cast<const uint16_t*>(ob.data);
-    const float center = lmflow_onnx::detail::Float16BitsToFloat32(out16[8 * 16 + 8]);
-    const float corner = lmflow_onnx::detail::Float16BitsToFloat32(out16[0]);
+    const float center = lamflow_onnx::detail::Float16BitsToFloat32(out16[8 * 16 + 8]);
+    const float corner = lamflow_onnx::detail::Float16BitsToFloat32(out16[0]);
     CHECK(center >= 0.85f && corner <= 0.20f);
     CHECK(runner.end_run().ok());
     CHECK(runner.shutdown().ok());
@@ -877,33 +877,33 @@ void TestOnnxInferMultiIOAndDtypes(const std::filesystem::path& asset_dir) {
   // 6. Fail-fast config & runtime validation.
   {
     // Both input_names and input_map -> fail
-    lmflow::KernelRunner r1("OnnxInfer", 2, 2);
+    lamflow::KernelRunner r1("OnnxInfer", 2, 2);
     const std::string o1 = std::string(R"({"model_path":")") + multi_io_path +
                            R"(","input_names":["a","b"],"input_map":{"0":"a","1":"b"}})";
     CHECK(r1.set_options_json(o1.c_str()).ok());
     CHECK(!r1.initialize().ok());
 
     // Wrong input port count (1 port on 2-input model) -> fail
-    lmflow::KernelRunner r2("OnnxInfer", 1, 2);
+    lamflow::KernelRunner r2("OnnxInfer", 1, 2);
     const std::string o2 = std::string(R"({"model_path":")") + multi_io_path + R"("})";
     CHECK(r2.set_options_json(o2.c_str()).ok());
     CHECK(!r2.initialize().ok());
 
     // Nonexistent output tensor name -> fail
-    lmflow::KernelRunner r3("OnnxInfer", 2, 1);
+    lamflow::KernelRunner r3("OnnxInfer", 2, 1);
     const std::string o3 = std::string(R"({"model_path":")") + multi_io_path +
                            R"(","output_names":["does_not_exist"]})";
     CHECK(r3.set_options_json(o3.c_str()).ok());
     CHECK(!r3.initialize().ok());
 
     // Runtime dtype mismatch (I32 fed to F32 input) & static shape mismatch ([1, 5] vs [batch, 4])
-    lmflow::KernelRunner r4("OnnxInfer", 2, 2);
+    lamflow::KernelRunner r4("OnnxInfer", 2, 2);
     CHECK(r4.set_options_json(o2.c_str()).ok());
     CHECK(r4.initialize().ok());
     CHECK(r4.begin_run().ok());
     const int64_t bad_shape[2] = {1, 4};
-    LMFlowBuffer ib{};
-    auto i32_pkt = lmflow::Packet::NewBuffer(2, bad_shape, LMFLOW_DTYPE_I32, &ib);
+    LamFlowBuffer ib{};
+    auto i32_pkt = lamflow::Packet::NewBuffer(2, bad_shape, LAMFLOW_DTYPE_I32, &ib);
     CHECK(r4.add_input(0, std::move(i32_pkt)).ok());
     CHECK(r4.add_input(1, MakeF32Buffer({1, 4}, {1.f, 2.f, 3.f, 4.f})).ok());
     CHECK(!r4.process(0).ok());
@@ -924,7 +924,7 @@ void TestSegmentFp16AndArgmax(const std::filesystem::path& asset_dir) {
 
   // 1. FP16 segmentation model fed directly with U8 RGB image AND with 4D F16 tensor.
   {
-    lmflow::KernelRunner runner("OnnxSegment", 1, 1);
+    lamflow::KernelRunner runner("OnnxSegment", 1, 1);
     const std::string opts =
         std::string(R"({"model_path":")") + fp16_seg_path +
         R"(","provider":"auto","mean":[0,0,0],"std":[1,1,1],"resize_to_input":true,"output_dtype":"u8"})";
@@ -936,9 +936,9 @@ void TestSegmentFp16AndArgmax(const std::filesystem::path& asset_dir) {
     CHECK(runner.process(0).ok());
     auto out = runner.try_next(0);
     CHECK(out.has_value());
-    LMFlowBuffer buf{};
+    LamFlowBuffer buf{};
     CHECK(out->AsBuffer(&buf));
-    CHECK(buf.ndim == 2 && buf.dtype == LMFLOW_DTYPE_U8);
+    CHECK(buf.ndim == 2 && buf.dtype == LAMFLOW_DTYPE_U8);
     CHECK(buf.shape[0] == 48 && buf.shape[1] == 64);
     const auto* p = static_cast<const uint8_t*>(buf.data);
     CHECK(p[24 * 64 + 32] >= 210);
@@ -948,27 +948,27 @@ void TestSegmentFp16AndArgmax(const std::filesystem::path& asset_dir) {
 
     // Also feed a pre-normalized 4D F16 tensor ([1, 3, 16, 16]) directly into the FP16 model.
     const int64_t f16_shape[4] = {1, 3, 16, 16};
-    LMFlowBuffer f16b{};
-    lmflow::Packet f16_pkt =
-        lmflow::Packet::NewBufferUninitialized(4, f16_shape, LMFLOW_DTYPE_F16, &f16b);
+    LamFlowBuffer f16b{};
+    lamflow::Packet f16_pkt =
+        lamflow::Packet::NewBufferUninitialized(4, f16_shape, LAMFLOW_DTYPE_F16, &f16b);
     auto* f16d = static_cast<uint16_t*>(f16b.data);
     constexpr size_t kPlane = 16 * 16;
     for (int y = 0; y < 16; ++y) {
       for (int x = 0; x < 16; ++x) {
         const bool fg = (y >= 4 && y < 12 && x >= 4 && x < 12);
         const size_t idx = static_cast<size_t>(y) * 16 + static_cast<size_t>(x);
-        f16d[idx] = lmflow_onnx::detail::Float32ToFloat16Bits(fg ? 0.91f : 0.11f);
-        f16d[kPlane + idx] = lmflow_onnx::detail::Float32ToFloat16Bits(fg ? 0.70f : 0.16f);
-        f16d[2 * kPlane + idx] = lmflow_onnx::detail::Float32ToFloat16Bits(fg ? 0.50f : 0.35f);
+        f16d[idx] = lamflow_onnx::detail::Float32ToFloat16Bits(fg ? 0.91f : 0.11f);
+        f16d[kPlane + idx] = lamflow_onnx::detail::Float32ToFloat16Bits(fg ? 0.70f : 0.16f);
+        f16d[2 * kPlane + idx] = lamflow_onnx::detail::Float32ToFloat16Bits(fg ? 0.50f : 0.35f);
       }
     }
     CHECK(runner.add_input(0, std::move(f16_pkt)).ok());
     CHECK(runner.process(1).ok());
     auto out_f16 = runner.try_next(0);
     CHECK(out_f16.has_value());
-    LMFlowBuffer out_f16_buf{};
+    LamFlowBuffer out_f16_buf{};
     CHECK(out_f16->AsBuffer(&out_f16_buf));
-    CHECK(out_f16_buf.ndim == 2 && out_f16_buf.dtype == LMFLOW_DTYPE_U8);
+    CHECK(out_f16_buf.ndim == 2 && out_f16_buf.dtype == LAMFLOW_DTYPE_U8);
     CHECK(out_f16_buf.shape[0] == 16 && out_f16_buf.shape[1] == 16);
     const auto* pf16 = static_cast<const uint8_t*>(out_f16_buf.data);
     CHECK(pf16[8 * 16 + 8] >= 210);
@@ -980,7 +980,7 @@ void TestSegmentFp16AndArgmax(const std::filesystem::path& asset_dir) {
 
   // 2. Multi-class semantic segmentation argmax mode (U8 & I32 + nearest-neighbor resize).
   {
-    lmflow::KernelRunner runner("OnnxSegment", 1, 1);
+    lamflow::KernelRunner runner("OnnxSegment", 1, 1);
     const std::string opts =
         std::string(R"({"model_path":")") + multiclass_path +
         R"(","output_mode":"argmax","output_dtype":"u8","mean":[0,0,0],"std":[1,1,1],"resize_to_input":true})";
@@ -992,9 +992,9 @@ void TestSegmentFp16AndArgmax(const std::filesystem::path& asset_dir) {
     CHECK(runner.process(0).ok());
     auto out = runner.try_next(0);
     CHECK(out.has_value());
-    LMFlowBuffer buf{};
+    LamFlowBuffer buf{};
     CHECK(out->AsBuffer(&buf));
-    CHECK(buf.ndim == 2 && buf.dtype == LMFLOW_DTYPE_U8);
+    CHECK(buf.ndim == 2 && buf.dtype == LAMFLOW_DTYPE_U8);
     CHECK(buf.shape[0] == 64 && buf.shape[1] == 96);
 
     const auto* cls = static_cast<const uint8_t*>(buf.data);
@@ -1015,7 +1015,7 @@ void TestSegmentFp16AndArgmax(const std::filesystem::path& asset_dir) {
 
   // 3. Argmax I32 output + invalid mode/dtype fail-fast checks.
   {
-    lmflow::KernelRunner runner("OnnxSegment", 1, 1);
+    lamflow::KernelRunner runner("OnnxSegment", 1, 1);
     const std::string opts =
         std::string(R"({"model_path":")") + multiclass_path +
         R"(","output_mode":"argmax","output_dtype":"i32","mean":[0,0,0],"std":[1,1,1],"resize_to_input":false})";
@@ -1026,21 +1026,21 @@ void TestSegmentFp16AndArgmax(const std::filesystem::path& asset_dir) {
     CHECK(runner.process(0).ok());
     auto out = runner.try_next(0);
     CHECK(out.has_value());
-    LMFlowBuffer buf{};
+    LamFlowBuffer buf{};
     CHECK(out->AsBuffer(&buf));
-    CHECK(buf.ndim == 2 && buf.dtype == LMFLOW_DTYPE_I32 && buf.shape[0] == 16 && buf.shape[1] == 16);
+    CHECK(buf.ndim == 2 && buf.dtype == LAMFLOW_DTYPE_I32 && buf.shape[0] == 16 && buf.shape[1] == 16);
     const auto* cls = static_cast<const int32_t*>(buf.data);
     CHECK(cls[0] == 0 && cls[8 * 16 + 4] == 1 && cls[8 * 16 + 12] == 2);
     CHECK(runner.end_run().ok());
     CHECK(runner.shutdown().ok());
 
-    lmflow::KernelRunner bad1("OnnxSegment", 1, 1);
+    lamflow::KernelRunner bad1("OnnxSegment", 1, 1);
     const std::string o_bad1 = std::string(R"({"model_path":")") + multiclass_path +
                                R"(","output_mode":"argmax","output_dtype":"f32"})";
     CHECK(bad1.set_options_json(o_bad1.c_str()).ok());
     CHECK(!bad1.initialize().ok());
 
-    lmflow::KernelRunner bad2("OnnxSegment", 1, 1);
+    lamflow::KernelRunner bad2("OnnxSegment", 1, 1);
     const std::string o_bad2 = std::string(R"({"model_path":")") + multiclass_path +
                                R"(","output_mode":"probability","output_dtype":"i32"})";
     CHECK(bad2.set_options_json(o_bad2.c_str()).ok());
@@ -1056,7 +1056,7 @@ void TestDetectRgbaNormAndYoloV5(const std::string& grid_model_path,
 
   // 1. RGBA 4-channel input accepted on existing detector + execution_provider metadata attached.
   {
-    lmflow::KernelRunner runner("OnnxDetect", 1, 1);
+    lamflow::KernelRunner runner("OnnxDetect", 1, 1);
     const std::string opts =
         std::string(R"({"model_path":")") + grid_model_path + R"(","provider":"auto"})";
     CHECK(runner.set_options_json(opts.c_str()).ok());
@@ -1077,7 +1077,7 @@ void TestDetectRgbaNormAndYoloV5(const std::string& grid_model_path,
   // 2. YOLOv5 format [1, A, 5+C] + RGBA + swap_rb verification.
   {
     // Red RGBA image -> detects class 0 ("person") with high confidence.
-    lmflow::KernelRunner runner("OnnxDetect", 1, 1);
+    lamflow::KernelRunner runner("OnnxDetect", 1, 1);
     const std::string opts =
         std::string(R"({"model_path":")") + yolov5_path +
         R"(","output_format":"yolov5","conf_threshold":0.25})";
@@ -1107,7 +1107,7 @@ void TestDetectRgbaNormAndYoloV5(const std::string& grid_model_path,
     CHECK(runner.shutdown().ok());
 
     // Same Blue RGBA image WITH swap_rb=true -> red & blue swapped -> detects "person"!
-    lmflow::KernelRunner runner_swap("OnnxDetect", 1, 1);
+    lamflow::KernelRunner runner_swap("OnnxDetect", 1, 1);
     const std::string opts_swap =
         std::string(R"({"model_path":")") + yolov5_path +
         R"(","output_format":"yolov5","conf_threshold":0.25,"swap_rb":true})";
@@ -1146,7 +1146,7 @@ int main(int argc, char** argv) {
   TestOnnxInferMultiIOAndDtypes(asset_dir);
   TestSegmentFp16AndArgmax(asset_dir);
   TestDetectRgbaNormAndYoloV5(model_path, asset_dir);
-#if LMFLOW_ONNX_HAS_GPU_BUFFER
+#if LAMFLOW_ONNX_HAS_GPU_BUFFER
   TestGpuBufferZeroCopyInference(model_path, asset_dir);
 #endif
   std::cout << "onnx_plugin_test: all assertions passed\n";

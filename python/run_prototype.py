@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""Zero-rewrite Python-prototype -> Native-CLI parity demo for lmflow-onnx.
+"""Zero-rewrite Python-prototype -> Native-CLI parity demo for lamflow-onnx.
 
-Demonstrates the core LMFlow workflow:
+Demonstrates the core LamFlow workflow:
   1. Prototype in Python:
-       - Load the exact same C++ ONNX Runtime plugin binary (liblmflow_onnx.{so,dylib,dll})
-         via lmflow.load_plugin().
-       - Register a Python @lmflow.kernel (PyAlertSink) bound to DelegatingExecutor.
+       - Load the exact same C++ ONNX Runtime plugin binary (liblamflow_onnx.{so,dylib,dll})
+         via lamflow.load_plugin().
+       - Register a Python @lamflow.kernel (PyAlertSink) bound to DelegatingExecutor.
        - Run pipelines/vision_detect.yaml with zero-copy Buffer -> NumPy inspection.
   2. Deploy natively with ZERO YAML edits:
-       - Run the EXACT SAME pipelines/vision_detect.yaml via the native lmflow CLI
+       - Run the EXACT SAME pipelines/vision_detect.yaml via the native lamflow CLI
          with high_sink_kernel=OnnxJsonSink, high_sink_executor=post (zero Python runtime).
   3. Assert 100% deterministic parity (frame counts, timestamps, categories, detections)
      between the Python prototype and the native C++/Rust deployment.
@@ -24,7 +24,7 @@ import subprocess
 import time
 from typing import Any
 
-import lmflow
+import lamflow
 
 
 def substitute_yaml(template_path: pathlib.Path, params: dict[str, Any]) -> str:
@@ -40,19 +40,19 @@ def run_python_prototype(
     plugin_path: pathlib.Path,
     params: dict[str, Any],
 ) -> tuple[list[dict[str, Any]], float, int]:
-    lmflow.load_plugin(plugin_path)
+    lamflow.load_plugin(plugin_path)
 
     collected: list[dict[str, Any]] = []
     verified_zero_copy_frames = 0
 
-    @lmflow.kernel("PyAlertSink")
-    class PyAlertSink(lmflow.Kernel):
+    @lamflow.kernel("PyAlertSink")
+    class PyAlertSink(lamflow.Kernel):
         @staticmethod
-        def get_contract(contract: lmflow.Contract) -> None:
+        def get_contract(contract: lamflow.Contract) -> None:
             # Built-in Buffer type ID = 6 in Core ABI v6
             contract.input_set_type(0, 6)
 
-        def process(self, cc: lmflow.Context) -> None:
+        def process(self, cc: lamflow.Context) -> None:
             nonlocal verified_zero_copy_frames
             pkt = cc.input(0)
             arr = pkt.as_numpy()
@@ -71,9 +71,9 @@ def run_python_prototype(
     yaml_text = substitute_yaml(yaml_path, py_params)
 
     t0 = time.perf_counter()
-    with lmflow.Graph.from_yaml(yaml_text) as g:
+    with lamflow.Graph.from_yaml(yaml_text) as g:
         g.start()
-        while g.state != lmflow.GraphState.TERMINATED:
+        while g.state != lamflow.GraphState.TERMINATED:
             if not g.pump_steps(32):
                 time.sleep(0.0005)
         err = g.last_error()
@@ -102,7 +102,7 @@ def run_native_cli(
         val = "true" if v is True else ("false" if v is False else str(v))
         cmd.append(f"{k}={val}")
 
-    env = dict(os.environ, LMFLOW_KERNEL_PATH=str(plugin_dir))
+    env = dict(os.environ, LAMFLOW_KERNEL_PATH=str(plugin_dir))
     t0 = time.perf_counter()
     proc = subprocess.run(cmd, env=env, check=True, capture_output=True, text=True)
     elapsed_ms = (time.perf_counter() - t0) * 1000.0
@@ -119,8 +119,8 @@ def run_native_cli(
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Verify Python-prototype -> Native-CLI parity on the same YAML.")
-    parser.add_argument("--plugin", required=True, type=pathlib.Path, help="Path to liblmflow_onnx.{so,dylib,dll}")
-    parser.add_argument("--cli", type=pathlib.Path, help="Path to lmflow CLI binary (optional; enables native parity check)")
+    parser.add_argument("--plugin", required=True, type=pathlib.Path, help="Path to liblamflow_onnx.{so,dylib,dll}")
+    parser.add_argument("--cli", type=pathlib.Path, help="Path to lamflow CLI binary (optional; enables native parity check)")
     parser.add_argument("--yaml", default=pathlib.Path("pipelines/vision_detect.yaml"), type=pathlib.Path)
     parser.add_argument("--model", required=True, type=pathlib.Path)
     parser.add_argument("--frames-pattern", required=True)
@@ -159,7 +159,7 @@ def main() -> int:
             args.cli, args.yaml, args.plugin.parent, common_params, cli_out
         )
         print(
-            f"[Native lmflow CLI] high_conf={len(cli_rows)} frames, "
+            f"[Native lamflow CLI] high_conf={len(cli_rows)} frames, "
             f"wall={cli_ms:.1f} ms, slowest_node={summary.get('summary', {}).get('slowest_node')}"
         )
         py_sig = [(r["ts"], r["category"], r["num_detections"]) for r in py_rows]

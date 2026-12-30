@@ -1,11 +1,11 @@
 cmake_minimum_required(VERSION 3.18)
-project(lmflow_onnx VERSION 0.9.0 LANGUAGES CXX)
+project(lamflow_onnx VERSION 0.9.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
-find_package(lmflow CONFIG REQUIRED)
+find_package(lamflow CONFIG REQUIRED)
 
 # Locate ONNX Runtime via -DONNXRUNTIME_ROOT=<dir>, CMAKE_PREFIX_PATH, or system paths.
 set(ONNXRUNTIME_ROOT "" CACHE PATH "Root directory of extracted ONNX Runtime archive (containing include/ and lib/)")
@@ -35,29 +35,29 @@ endif()
 get_filename_component(ONNXRUNTIME_LIB_DIR "${ONNXRUNTIME_LIBRARY}" DIRECTORY)
 message(STATUS "Found ONNX Runtime: ${ONNXRUNTIME_LIBRARY} (headers: ${ONNXRUNTIME_INCLUDE_DIR})")
 
-# Build out-of-tree plugin binary (.so/.dylib/.dll) usable by both lmflow CLI and Python.
-lmflow_add_plugin(lmflow_onnx
+# Build out-of-tree plugin binary (.so/.dylib/.dll) usable by both lamflow CLI and Python.
+lamflow_add_plugin(lamflow_onnx
   src/plugin.cc
 )
-target_include_directories(lmflow_onnx PRIVATE
+target_include_directories(lamflow_onnx PRIVATE
   "${CMAKE_CURRENT_SOURCE_DIR}/src"
   "${ONNXRUNTIME_INCLUDE_DIR}"
 )
-target_link_libraries(lmflow_onnx PRIVATE "${ONNXRUNTIME_LIBRARY}")
+target_link_libraries(lamflow_onnx PRIVATE "${ONNXRUNTIME_LIBRARY}")
 if(MSVC)
-  target_compile_definitions(lmflow_onnx PRIVATE NOMINMAX _CRT_SECURE_NO_WARNINGS)
+  target_compile_definitions(lamflow_onnx PRIVATE NOMINMAX _CRT_SECURE_NO_WARNINGS)
 endif()
 if(UNIX)
-  set_target_properties(lmflow_onnx PROPERTIES
+  set_target_properties(lamflow_onnx PROPERTIES
     BUILD_RPATH "${ONNXRUNTIME_LIB_DIR}"
     INSTALL_RPATH "${ONNXRUNTIME_LIB_DIR}"
   )
 elseif(WIN32)
   file(GLOB _ort_runtime_dlls "${ONNXRUNTIME_LIB_DIR}/*.dll")
   if(_ort_runtime_dlls)
-    add_custom_command(TARGET lmflow_onnx POST_BUILD
-      COMMAND "${CMAKE_COMMAND}" -E copy_if_different ${_ort_runtime_dlls} "$<TARGET_FILE_DIR:lmflow_onnx>"
-      COMMENT "Copying ONNX Runtime DLLs next to lmflow_onnx plugin"
+    add_custom_command(TARGET lamflow_onnx POST_BUILD
+      COMMAND "${CMAKE_COMMAND}" -E copy_if_different ${_ort_runtime_dlls} "$<TARGET_FILE_DIR:lamflow_onnx>"
+      COMMENT "Copying ONNX Runtime DLLs next to lamflow_onnx plugin"
     )
   endif()
 endif()
@@ -85,7 +85,7 @@ if(BUILD_TESTING)
     DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/scripts/generate_demo_assets.py"
     COMMENT "Generating deterministic ONNX opset-17 models and test frames"
   )
-  add_custom_target(lmflow_onnx_test_assets ALL DEPENDS
+  add_custom_target(lamflow_onnx_test_assets ALL DEPENDS
     "${_demo_model}" "${_matting_model}" "${_multi_io_model}"
     "${_i64_bool_model}" "${_fp16_seg_model}" "${_multiclass_seg_model}"
     "${_yolov5_model}" "${_portrait_img}")
@@ -96,7 +96,7 @@ if(BUILD_TESTING)
     "${CMAKE_CURRENT_SOURCE_DIR}/src"
     "${ONNXRUNTIME_INCLUDE_DIR}"
   )
-  target_link_libraries(onnx_plugin_test PRIVATE lmflow::core_static "${ONNXRUNTIME_LIBRARY}")
+  target_link_libraries(onnx_plugin_test PRIVATE lamflow::core_static "${ONNXRUNTIME_LIBRARY}")
   if(MSVC)
     target_compile_definitions(onnx_plugin_test PRIVATE NOMINMAX _CRT_SECURE_NO_WARNINGS)
   endif()
@@ -111,30 +111,30 @@ if(BUILD_TESTING)
       )
     endif()
   endif()
-  add_dependencies(onnx_plugin_test lmflow_onnx_test_assets)
+  add_dependencies(onnx_plugin_test lamflow_onnx_test_assets)
   add_test(NAME onnx_plugin_test COMMAND onnx_plugin_test "${_demo_model}" "${_matting_model}")
 
   # 2. CLI contract probing and flagship vision pipeline smoke test.
-  if(TARGET lmflow::cli)
+  if(TARGET lamflow::cli)
     add_test(
       NAME cli_onnx_contracts
       COMMAND "${Python3_EXECUTABLE}" -c
-        "import json, os, subprocess, sys; env = dict(os.environ, LMFLOW_KERNEL_PATH=sys.argv[2]); out = subprocess.check_output([sys.argv[1], 'kernels', '--json', '--contracts'], env=env, text=True); by_name = {k['name']: k for k in json.loads(out)['kernels']}; [exec('assert by_name[n][\"contract\"][\"status\"] == \"declared\", by_name[n]') for n in ('OnnxDetect', 'OnnxDrawBoxes', 'OnnxJsonSink', 'OnnxSegment')]; ic = by_name['OnnxInfer']['contract']; assert ic['status'] == 'dynamic' and ic['inputs_dynamic'] and ic['outputs_dynamic'], ic; print('cli_onnx_contracts: OK (OnnxDetect, OnnxDrawBoxes, OnnxInfer[dynamic], OnnxJsonSink, OnnxSegment)')"
-        "$<TARGET_FILE:lmflow::cli>"
-        "$<TARGET_FILE_DIR:lmflow_onnx>"
+        "import json, os, subprocess, sys; env = dict(os.environ, LAMFLOW_KERNEL_PATH=sys.argv[2]); out = subprocess.check_output([sys.argv[1], 'kernels', '--json', '--contracts'], env=env, text=True); by_name = {k['name']: k for k in json.loads(out)['kernels']}; [exec('assert by_name[n][\"contract\"][\"status\"] == \"declared\", by_name[n]') for n in ('OnnxDetect', 'OnnxDrawBoxes', 'OnnxJsonSink', 'OnnxSegment')]; ic = by_name['OnnxInfer']['contract']; assert ic['status'] == 'dynamic' and ic['inputs_dynamic'] and ic['outputs_dynamic'], ic; print('cli_onnx_contracts: OK (OnnxDetect, OnnxDrawBoxes, OnnxInfer[dynamic], OnnxJsonSink, OnnxSegment)')"
+        "$<TARGET_FILE:lamflow::cli>"
+        "$<TARGET_FILE_DIR:lamflow_onnx>"
     )
 
     # Optional cross-plugin end-to-end smoke tests when
-    # plugins/lmflow-image build directory is supplied via -DLMFLOW_IMAGE_PLUGIN_DIR=<dir>.
-    set(LMFLOW_IMAGE_PLUGIN_DIR "" CACHE PATH "Optional build directory containing liblmflow_image for cross-plugin CTests")
-    if(LMFLOW_IMAGE_PLUGIN_DIR)
+    # plugins/lamflow-image build directory is supplied via -DLAMFLOW_IMAGE_PLUGIN_DIR=<dir>.
+    set(LAMFLOW_IMAGE_PLUGIN_DIR "" CACHE PATH "Optional build directory containing liblamflow_image for cross-plugin CTests")
+    if(LAMFLOW_IMAGE_PLUGIN_DIR)
       add_test(
         NAME cli_human_silhouette_smoke
         COMMAND "${Python3_EXECUTABLE}"
           "${CMAKE_CURRENT_SOURCE_DIR}/python/run_silhouette.py"
-          --cli "$<TARGET_FILE:lmflow::cli>"
-          --plugin-dir "$<TARGET_FILE_DIR:lmflow_onnx>"
-          --plugin-dir "${LMFLOW_IMAGE_PLUGIN_DIR}"
+          --cli "$<TARGET_FILE:lamflow::cli>"
+          --plugin-dir "$<TARGET_FILE_DIR:lamflow_onnx>"
+          --plugin-dir "${LAMFLOW_IMAGE_PLUGIN_DIR}"
           --input "${_portrait_img}"
           --output "${CMAKE_CURRENT_BINARY_DIR}/cli_out/silhouette.png"
           --model "${_matting_model}"
@@ -152,8 +152,8 @@ if(BUILD_TESTING)
       add_test(
         NAME cli_generic_onnx_infer_smoke
         COMMAND "${CMAKE_COMMAND}" -E env
-          "LMFLOW_KERNEL_PATH=$<TARGET_FILE_DIR:lmflow_onnx>${_plugin_sep}${LMFLOW_IMAGE_PLUGIN_DIR}"
-          "$<TARGET_FILE:lmflow::cli>" run
+          "LAMFLOW_KERNEL_PATH=$<TARGET_FILE_DIR:lamflow_onnx>${_plugin_sep}${LAMFLOW_IMAGE_PLUGIN_DIR}"
+          "$<TARGET_FILE:lamflow::cli>" run
           "${CMAKE_CURRENT_SOURCE_DIR}/pipelines/generic_onnx_infer.yaml"
           --
           "input_path=${_portrait_img}"
@@ -168,8 +168,8 @@ if(BUILD_TESTING)
     add_test(
       NAME cli_vision_pipeline_smoke
       COMMAND "${CMAKE_COMMAND}" -E env
-        "LMFLOW_KERNEL_PATH=$<TARGET_FILE_DIR:lmflow_onnx>"
-        "$<TARGET_FILE:lmflow::cli>" run
+        "LAMFLOW_KERNEL_PATH=$<TARGET_FILE_DIR:lamflow_onnx>"
+        "$<TARGET_FILE:lamflow::cli>" run
         "${CMAKE_CURRENT_SOURCE_DIR}/pipelines/vision_detect.yaml"
         --trace "${CMAKE_CURRENT_BINARY_DIR}/vision.trace.json"
         --diag-dot "${CMAKE_CURRENT_BINARY_DIR}/vision.diag.dot"

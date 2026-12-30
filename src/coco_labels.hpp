@@ -1,11 +1,11 @@
-#ifndef LMFLOW_ONNX_COCO_LABELS_HPP_
-#define LMFLOW_ONNX_COCO_LABELS_HPP_
+#ifndef LAMFLOW_ONNX_COCO_LABELS_HPP_
+#define LAMFLOW_ONNX_COCO_LABELS_HPP_
 
 #include <cstddef>
 #include <string>
 #include <vector>
 
-namespace lmflow_onnx {
+namespace lamflow_onnx {
 
 // 1-based COCO-91 label table used by ONNX Model Zoo SSD-MobileNetV1.
 inline std::string Coco91Label(int class_id) {
@@ -59,6 +59,6 @@ inline std::string GridDemoLabel(int class_id) {
   return "class_" + std::to_string(class_id);
 }
 
-}  // namespace lmflow_onnx
+}  // namespace lamflow_onnx
 
-#endif  // LMFLOW_ONNX_COCO_LABELS_HPP_
+#endif  // LAMFLOW_ONNX_COCO_LABELS_HPP_
